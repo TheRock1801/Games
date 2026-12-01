@@ -3,7 +3,9 @@ import { PLAY, T, type Formation } from '../config';
 
 // Pitch in metres: x runs 0 (our try line) to 100 (theirs), y runs 0 to FW across. In-goals are IG deep.
 // MID is the middle of the pitch, where the posts are; POST is half the gap between them.
-export const FL = 100, FW = 50, IG = 8, MID = FW / 2, POST = 2.8;
+// (The pitch was made 10% wider on 2026-12-01, 50 to 55 m, and the posts a little wider apart.)
+export const FL = 100, FW = 55, IG = 8, MID = FW / 2, POST = 3.1;
+const FWDS = ['PR', 'HK', 'LK', 'FL', 'N8'];
 
 export interface Runner { id: number; risk: number; name: string; num: number; pos: string; spd: number; str: number; hnd: number; kck: number; sta: number; skin: number; star?: boolean }
 // deep: a man who stands this many metres behind their line (the first five and the fullback); none for the line.
@@ -55,7 +57,7 @@ export interface Aim { kind: 'pass' | 'kick'; x: number; y: number; dist: number
 // How each kick behaves when it comes down: hang = seconds in the air (plus a little per metre),
 // keep = share of its pace it keeps on landing, wild = how far off line a bounce can go (radians).
 const KICKS: Record<KickKind, { arc: number; hang: number; per: number; keep: number; wild: number }> = {
-  low: { arc: 4.6, hang: 0.82, per: 1 / 60, keep: 0.22, wild: 0.5 },  // a chip: up over the man in front and down a few metres on
+  low: { arc: 5.4, hang: 0.95, per: 1 / 60, keep: 0.22, wild: 0.5 },  // a chip: up over the man in front and down a few metres on
   high: { arc: 11, hang: 3.0, per: 1 / 50, keep: 0.2, wild: 0.9 },    // an up-and-under: time to get under it
   long: { arc: 6.5, hang: 0.9, per: 1 / 20, keep: 0.5, wild: 0.4 },   // for territory: runs on after landing
   box: { arc: 10, hang: 3.4, per: 0, keep: 0.18, wild: 0.8 },
@@ -71,7 +73,7 @@ const GAP = { ruck: 10, scrum: 11, lineout: 13, tap: 11, open: 26 };
 const GUARD = 4;            // the two ruck guards stand this far off it
 const SPACING = 5;          // metres between attackers across the field
 const STEP_T = 0.22;        // length of a sidestep in seconds
-const WING_DEPTH = 8;       // how far behind their line the wingers stand
+const WING_DEPTH = 2;       // how far behind their line the wingers stand: up with it, not hanging back
 const SET_PLAY_DROP = 0.18; // how often a called play ends with one of its own passes dropped
 const STEP_V = 6.2;         // sideways speed of a sidestep
 const STEP_CD = 0.8;        // rest between sidesteps
@@ -244,7 +246,7 @@ export class AttackPlay {
       rest.forEach((i, n2) => { this.att[i].x = kx - 0.8; this.att[i].y = 3 + n2 * (FW - 6) / Math.max(1, rest.length - 1); });
       this.ord = [...rest, k].sort((p, q) => this.att[p].y - this.att[q].y);
       const back = this.def.filter(d => d.stun < 1e8);
-      back.forEach((d, n2) => { d.x = d.sweeper ? Math.min(FL - 4, kx + (d.deep >= 30 ? 40 : 30)) : Math.min(FL - 2, kx + 12 + (n2 % 2) * 7); d.y = d.sweeper ? (d.deep >= 30 ? MID : clamp(MID + (ky < MID ? 9 : -9), 4, FW - 4)) : 4 + n2 * (FW - 8) / Math.max(1, back.length - 1); });
+      back.forEach((d, n2) => { d.x = d.sweeper ? Math.min(FL - 4, kx + (d.deep >= 12 ? 40 : 30)) : Math.min(FL - 2, kx + 12 + (n2 % 2) * 7); d.y = d.sweeper ? (d.deep >= 12 ? MID : clamp(MID + (ky < MID ? 9 : -9), 4, FW - 4)) : 4 + n2 * (FW - 8) / Math.max(1, back.length - 1); });
       this.ball.x = kx; this.ball.y = ky; this.startX = kx;
     }
     if (cfg.quick) for (let q = 0; q < 2; q++) { const d = this.def[rng.int(0, Math.min(5, n - 1))]; if (d.stun < 1e8) { d.stun = 1; d.x += 2; } }
@@ -288,8 +290,14 @@ export class AttackPlay {
     const side = away < 0 ? k : this.ord.length - 1 - k;
     const gap = clamp(room / Math.max(1, side), 2.2, SPACING);
     const quick = clamp(mps(this.att[i].spd) / mps(76), 0.85, 1.25);
-    return { x: Math.max(-IG + 0.5, c.x - (2.5 + T.attackDepth * n) * quick), y: clamp(c.y + away * gap, 1.2, FW - 1.2) };
+    // One deep line (about 5 m back, only a little stagger), with the fullback a few metres behind it: out the back, as the
+    // extra man (Rocky, 2026-12-01). Their line marks the front men, so he can come in unmarked.
+    const back = this.outBack(i) ? 4.5 : 0;
+    return { x: Math.max(-IG + 0.5, c.x - (2.2 + T.attackDepth * (1 + 0.15 * Math.min(n, 2))) * quick - back), y: clamp(c.y + away * gap, 1.2, FW - 1.2) };
   }
+
+  // The fullback runs out the back of the line unless he has the ball.
+  private outBack(i: number) { return i !== this.carrier && this.att[i].pos === 'FB'; }
 
   // Where each defender stands when the defence is set: `line` metres past the ball, spread across the
   // field, with two guards closer in if `guard` is given.
@@ -306,7 +314,7 @@ export class AttackPlay {
       g.forEach((o, q) => out.set(o.i, { x: Math.min(at.x + guard, FL - 0.3), y: clamp(at.y + (q ? 2 : -2), 1, FW - 1) }));
     }
     // the first five a little to the open side, the fullback in the middle and much deeper
-    this.def.forEach((d, i) => { if (d.sweeper && d.stun < 1e8) out.set(i, { x: Math.min(lx + d.deep, FL + 4), y: d.deep >= 30 ? at.y * 0.3 + MID * 0.7 : clamp(at.y * 0.5 + MID / 2 + (at.y < MID ? 6 : -6), 4, FW - 4) }); });
+    this.def.forEach((d, i) => { if (d.sweeper && d.stun < 1e8) out.set(i, { x: Math.min(lx + d.deep, FL - 1), y: d.deep >= 12 ? at.y * 0.3 + MID * 0.7 : clamp(at.y * 0.5 + MID / 2 + (at.y < MID ? 6 : -6), 4, FW - 4) }); });
     return out;
   }
 
@@ -555,7 +563,9 @@ export class AttackPlay {
       const q = Math.hypot(d.x - c.x, d.y - c.y);
       if (q > far || q < 1.5) continue; // too early and he adjusts; too late and he already has him
       // A good tackler often reads the step and stays on his feet.
-      if (this.rng.chance(clamp((0.3 + (d.sweeper ? 0.45 : 0) + (d.tkl - c.spd) * 0.007 + spam) * this.tkl(c.x), 0.08, 0.92))) continue;
+      // Hard to beat a man with a step: a strong back can, a forward hardly ever (Rocky, 2026-12-01).
+      const agile = FWDS.includes(c.pos) ? -0.2 : (c.str - 70) * 0.012 + (c.spd - 75) * 0.004;
+      if (this.rng.chance(clamp((0.5 + (d.sweeper ? 0.3 : 0) + (d.tkl - 70) * 0.006 - agile + spam) * this.tkl(c.x), 0.15, 0.95))) continue;
       const t = q / (DIVE_V + this.vx);
       this.commit(d, c.x + this.vx * t, c.y + this.vy * t);
       d.fooled = 1;
@@ -606,8 +616,8 @@ export class AttackPlay {
       return { kind: 'pass', x: c.x + ux * dist, y: c.y + uy * dist, dist, drop: false, chip: false, box: false, arc: passArc(dist), kk: 'low' };
     }
     const box = this.state === 'ready' && this.atRuck;
-    // a short pull is a chip of 5 to 11 metres; beyond that the range opens out
-    const dist = (box ? (9 + 17 * power) * (0.8 + c.kck / 500) : power < 0.3 ? (5 + 20 * power) * (0.85 + c.kck / 650) : (6 + 49 * power) * (0.75 + c.kck / 400)) * T.kickDist;
+    // a short pull is a chip of 6 to 14 metres; beyond that the range opens out
+    const dist = (box ? (9 + 17 * power) * (0.8 + c.kck / 500) : power < 0.3 ? (6 + 27 * power) * (0.85 + c.kck / 650) : (6 + 49 * power) * (0.75 + c.kck / 400)) * T.kickDist;
     const x = c.x + ux * dist, y = c.y + uy * dist;
     let drop = false;
     if (!box && c.x >= 78 && x >= FL) { // only from inside their 22
@@ -924,7 +934,7 @@ export class AttackPlay {
       // He runs at full pace until he is nearly level with the ball, then holds just behind it. So the
       // line arrives flat and fast instead of waiting in its starting stagger.
       const lead = b.mode === 'held' ? c.v : top * 0.9;
-      const flat = m.pos === 'HB' ? t.x : focus.x - 1 - 0.8 * Math.abs(this.slot(i) - this.slot(this.carrier));
+      const flat = m.pos === 'HB' ? t.x : focus.x - 1 - 0.8 * Math.min(2, Math.abs(this.slot(i) - this.slot(this.carrier))) - (this.outBack(i) ? 4 : 0);
       const want = crawl ? top * 0.1 : m.x < flat - 0.4 ? top : clamp(lead + (flat - m.x) * 2, top * 0.35, top);
       m.v += clamp(want - m.v, -10 * dt, this.acc(m) * dt);
       m.x += m.v * dt;
@@ -1142,7 +1152,7 @@ export class AttackPlay {
     const lineX = tgt.x + 3.2;
     // Line defenders mark the attackers in order across the field, so the line slides with the ball.
     const liners = this.def.map((d, i) => ({ d, i })).filter(o => !o.d.sweeper && o.d.stun < 1e8).sort((p, q) => p.d.y - q.d.y);
-    const marks = this.ord.map(i => this.att[i]);
+    const marks = this.ord.filter(i => !this.outBack(i)).map(i => this.att[i]);
     const markY = new Map<number, number>();
     const markMan = new Map<number, Man>();
     // While a called play is running each line defender picks his man and goes at him, decoy or not.
@@ -1196,7 +1206,7 @@ export class AttackPlay {
         if (hold && dist < this.commitAt(d)) { const t = dist / (DIVE_V + Math.max(0, this.vx)); this.commit(d, c.x + this.vx * t, c.y + this.vy * t); continue; }
       } else if (d.sweeper && !kicking) {
         if (broken || through || dist < 4.5) { d.st = 'press'; const look = clamp(dist / 9, 0.15, 0.6); tx = tgt.x + this.vx * look * 0.5; ty = tgt.y + (hold ? this.vy * look : 0); sp = top; }
-        else { d.st = 'line'; tx = Math.min(d.x, Math.max(tgt.x + d.deep - 3, d.x - top * dt)); ty = d.deep >= 30 ? tgt.y * 0.4 + MID * 0.6 : tgt.y * 0.75 + 5; sp = top * 0.7; }
+        else { d.st = 'line'; tx = Math.min(FL - 1, d.x, Math.max(tgt.x + d.deep - 3, d.x - top * dt)); /* never behind his own line */ ty = d.deep >= 12 ? tgt.y * 0.4 + MID * 0.6 : tgt.y * 0.75 + 5; sp = top * 0.7; }
       } else if (b.mode === 'kick' || b.mode === 'bounce' || (b.mode === 'loose' && this.kicked)) {
         // A kick over the top. He needs a moment to turn, then gets going at his own acceleration.
         // The sweeper and the two nearest go for the ball; the rest drop back behind it.
@@ -1219,7 +1229,10 @@ export class AttackPlay {
         ty = markY.get(i) ?? d.y;
         const myLine = lineX + (d.wing ? WING_DEPTH : 0); // a winger holds his depth; he only comes up for a break
         tx = d.x > myLine ? Math.max(myLine, d.x - this.lineV * dt) : d.x;
-        const man = bite && !d.wing ? markMan.get(i) : undefined;
+        // Each man commits to the man he is marking once he is near the ball; that is what leaves the man
+        // coming from out the back unmarked.
+        const mk = markMan.get(i), commit = hold && !!mk && mk !== c && Math.abs(mk.y - c.y) < 11;
+        const man = (bite || commit) && !d.wing ? mk : undefined;
         if (man && man !== c) { const want = Math.max(man.x + 1.2, tgt.x + 0.6); tx = d.x > want ? Math.max(want, d.x - top * 0.8 * dt) : d.x; }
         const slide = clamp(ty - d.y, -top * (man ? 0.95 : 0.7) * dt, top * (man ? 0.95 : 0.7) * dt);
         if (Math.abs(slide) > 0.004 || tx !== d.x) d.anim += dt * 9;
@@ -1252,7 +1265,9 @@ export class AttackPlay {
     // A dive for the line goes under most tackles.
     if (this.diveT > 0 && rng.chance(0.65 / T.goalLineD)) { d.st = 'miss'; d.t = 1.3; return false; }
     // Strength against the tackler's: a strong runner sometimes bumps him off.
-    const bust = clamp((0.09 + (c.str - d.tkl) * 0.006 + (d.x < c.x ? 0.06 : 0)) / this.tkl(c.x), 0.02, 0.6) * (d.sweeper ? 0.5 : 1); // the last man makes his tackles
+    // Bumping a man off is for strong forwards; a back very rarely does it. The last man makes his tackles.
+    const fwd = FWDS.includes(c.pos);
+    const bust = clamp(((fwd ? 0.06 + (c.str - d.tkl) * 0.012 : 0.03 + (c.str - d.tkl) * 0.004) + (d.x < c.x ? 0.05 : 0)) / this.tkl(c.x), 0.01, 0.55) * (d.sweeper ? 0.5 : 1);
     if (rng.chance(bust)) {
       d.st = 'miss'; d.t = 1.3; this.slowT = 0.3; this.breaks++; this.ev.push('break');
       c.pose = 'fend'; c.poseT = 0.35; this.flash = 'BUMPED OFF!'; this.flashT = 0.5;
@@ -1572,7 +1587,7 @@ export class AttackPlay {
       if (d.bound) { this.moveTo(d, d.bx, d.by, top, dt); return; }
       d.st = 'line';
       const s = spots.get(i);
-      if (s) this.moveTo(d, s.x, s.y, top * 0.8, dt);
+      if (s) this.moveTo(d, s.x, s.y, top * 0.8 * T.ruckReset, dt);
     });
     this.spread(dt);
     return nineD;

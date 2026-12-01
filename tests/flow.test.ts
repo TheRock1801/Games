@@ -4,7 +4,7 @@ import { CAP, capUsed, newCareer, sign, signFee, slotFor } from '../src/career/c
 void CAP;
 import { ovr } from '../src/career/players';
 import { sideFromTeam } from '../src/match/side';
-import { AttackPlay } from '../src/match/attack';
+import { AttackPlay, FL as FL0 } from '../src/match/attack';
 import { LO_OVER, Match } from '../src/match/match';
 import { DEFAULT_TUNING, T, applyTuning, type Formation } from '../src/config';
 import { SAMPLE_PLAY, bookOf, getPlays, loadPlays, putPlays, savePlays } from '../src/plays';
@@ -348,7 +348,7 @@ describe('V6: depth, momentum and live kicks', () => {
     const { us, them } = sides();
     const p = new AttackPlay(us.runners, them.tacklers, { x: 40, y: 23, kind: 'ruck' }, new Rng(5));
     const c = p.att[p.carrier], wings = p.att.filter(m => m.pos === 'WG'), fh = p.att.find(m => m.pos === 'FH')!;
-    for (const w of wings) expect(c.x - w.x).toBeGreaterThan(c.x - fh.x); // wings deeper than the first receiver
+    for (const w of wings) expect(c.x - w.x).toBeGreaterThanOrEqual(c.x - fh.x - 0.01); // wings no shallower than the first receiver
     const before = p.att.map(m => m.x);
     for (let f = 0; f < 60; f++) p.step(1 / 30);
     expect(p.att.map(m => m.x)).toEqual(before);                          // nobody moves until the thumb goes down
@@ -358,7 +358,8 @@ describe('V6: depth, momentum and live kicks', () => {
     p.release(-0.4, 0.9, 0.3);
     for (let f = 0; f < 20; f++) p.step(1 / 30);
     expect(p.state).toBe('live');
-    expect(p.att.filter((m, i) => m.job === 0 && m.x > before[i] + 1).length).toBeGreaterThan(4); // and now the line is moving
+    // and now the line is moving (since 2026-12-01 it is one line at much the same depth, so it moves up together rather than the wide men sprinting from far back)
+    expect(p.att.filter((m, i) => m.job === 0 && m.x > before[i] + 0.5).length).toBeGreaterThan(4);
   });
 
   it('a kick that lands in the field stays live: it bounces, and nobody has it until somebody collects it', () => {
@@ -849,5 +850,29 @@ describe('2026-12-01: lineouts are about throwing it straight', () => {
     expect(m.notStraightChance(0.1)).toBe(0);
     expect(m.notStraightChance(-0.1)).toBeCloseTo(0.2, 2);
     expect(m.notStraightChance(-0.2)).toBeGreaterThan(0.5);
+  });
+});
+
+describe('2026-12-01: the posts', () => {
+  it('a kick that strikes an upright bounces in or away, and is seen doing it', () => {
+    const { us, them } = sides();
+    let hits = 0, ins = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const m = new Match(us, them, new Rng(seed));
+      m.wind = { x: 0, y: 0 };
+      m.startGoalKick('conv', 85, MID);
+      m.startAim();
+      const POST = 3.1; // aimed at the far upright from straight in front
+      m.kickGoal(FL0 - 85, POST, 0.9);
+      const k = m.pk!;
+      if (k.result === 'post' || k.result === 'postin') {
+        hits++; if (k.good) ins++;
+        expect(k.hit).toBeTruthy();
+        const end = m.flightAt(k, 1), at = k.hit!.at;
+        expect(Math.hypot(end.x - at.x, end.y - at.y)).toBeGreaterThan(1); // it comes off the post and goes somewhere
+      }
+    }
+    expect(hits).toBeGreaterThan(5);
+    expect(ins).toBeGreaterThan(0); expect(ins).toBeLessThan(hits);
   });
 });

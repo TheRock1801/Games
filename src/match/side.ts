@@ -10,7 +10,9 @@ const ORDER = [9, 7, 6, 3, 4, 5, 2, 8, 11, 10];
 // then the two deep men. The first five stands where a fullback would, the fullback well behind him, so a
 // kick over the line has somebody under it (Rocky, 2026-12-01).
 const DEF_ORDER = [9, 7, 3, 4, 0, 5, 1, 2, 8, 10, 6, 11];
-export const FH_DEPTH = 21, FB_DEPTH = 36;
+// Since 2026-12-01 (second change that day) they only hang back a little: there to stop a break, not to
+// field kicks 30 m back. Neither ever stands behind their own try line (restSpots / defend in attack.ts).
+export const FH_DEPTH = 7, FB_DEPTH = 15;
 
 // ease (0..1) softens a side as an opponent: slower, weaker tacklers and a blunter attack. A new coach
 // meets easy opposition, and it tightens up over the first few seasons.

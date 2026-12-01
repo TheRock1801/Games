@@ -34,8 +34,14 @@ export interface GoalAim { x: number; y: number; arc: number; dist: number }
 export interface PlaceKick {
   phase: 'wait' | 'aim' | 'fly' | 'over'; kind: 'pen' | 'conv'; from: { x: number; y: number };
   t: number; dur: number; to: { x: number; y: number }; drift: { x: number; y: number }; arc: number;
-  cx: number; cy: number; canAnim: number; good: boolean; result: 'good' | 'wide' | 'short' | 'charged' | '';
+  cx: number; cy: number; canAnim: number; good: boolean; result: 'good' | 'wide' | 'short' | 'charged' | 'post' | 'postin' | '';
+  // It struck an upright or the crossbar: when (seconds into the flight), where, which way it went, and
+  // how long the flight would have been without it.
+  hit?: { t: number; at: { x: number; y: number; z: number }; good: boolean; side: number; bar: boolean; dur0: number };
 }
+// The uprights, seen from above, are this thick (radius in metres, counting the ball's own size).
+export const POST_R = 0.32;
+const DEFLECT = 0.75; // seconds the ball takes to come off the woodwork
 
 // A lineout throw. Jumpers stand 5 to 15 m in from touch; the three targets are the front, middle and back.
 export const LO_ZONES = LO_SPOTS, LO_NAMES = ['Front', 'Middle', 'Back'];
@@ -314,7 +320,15 @@ export class Match {
 
   // The position of a place kick part-way through its flight (f from 0 to 1): the aimed line, bent by the wind.
   flightAt(k: PlaceKick, f: number) {
-    return { x: k.from.x + (k.to.x - k.from.x) * f + k.drift.x * f * f, y: k.from.y + (k.to.y - k.from.y) * f + k.drift.y * f * f, z: Math.sin(f * Math.PI) * k.arc };
+    const h = k.hit;
+    if (h && f * k.dur > h.t) {
+      // off the woodwork: in (on over the bar, or across between the posts) or away (back out and down)
+      const u = Math.min(1, (f * k.dur - h.t) / DEFLECT), a = h.at;
+      if (h.good) return { x: a.x + 6 * u, y: a.y - (h.bar ? 0 : h.side * 1.2 * u), z: Math.max(0, a.z + (h.bar ? 1.5 : 0) * Math.sin(u * Math.PI) - a.z * u * u) };
+      return { x: a.x - 3.5 * u, y: a.y + (h.bar ? 0 : h.side * 2 * u), z: Math.max(0, a.z * (1 - u) + Math.sin(u * Math.PI) * 1.2) };
+    }
+    const g = h ? (f * k.dur) / h.dur0 : f;
+    return { x: k.from.x + (k.to.x - k.from.x) * g + k.drift.x * g * g, y: k.from.y + (k.to.y - k.from.y) * g + k.drift.y * g * g, z: Math.sin(g * Math.PI) * k.arc };
   }
 
   kickGoal(ax: number, ay: number, power: number) {
@@ -327,11 +341,22 @@ export class Match {
     const dur = 0.9 + a.dist / 26;
     Object.assign(k, { phase: 'fly', t: 0, dur, to: { x: a.x, y: a.y }, arc: a.arc, drift: { x: this.wind.x * dur * WIND_PUSH, y: this.wind.y * dur * WIND_PUSH } });
     // good if it crosses the goal line between the posts and above the bar
-    k.result = 'short'; k.good = false;
+    k.result = 'short'; k.good = false; k.hit = undefined;
     for (let i = 1; i <= 80; i++) {
       const p = this.flightAt(k, i / 80);
       if (p.x < FL) continue;
-      k.result = Math.abs(p.y - MID) < POST && p.z >= 3 ? 'good' : p.z < 3 && Math.abs(p.y - MID) < POST ? 'short' : 'wide';
+      const dy = Math.abs(p.y - MID), side = p.y < MID ? -1 : 1;
+      // Hits an upright (anywhere up it: they are tall) or the crossbar. Then it can go in or bounce away,
+      // more likely in when it struck the inside of the post or the top of the bar.
+      const upright = Math.abs(dy - POST) < POST_R, bar = dy < POST && Math.abs(p.z - 3) < 0.25;
+      if (upright || bar) {
+        const good = this.rng.chance(upright ? (dy < POST ? 0.55 : 0.25) : p.z >= 3 ? 0.65 : 0.35);
+        k.hit = { t: k.dur * i / 80, at: p, good, side, bar: !upright, dur0: k.dur };
+        k.dur = k.hit.t + DEFLECT;
+        k.result = good ? 'postin' : 'post'; k.good = good;
+        break;
+      }
+      k.result = dy < POST && p.z >= 3 ? 'good' : p.z < 3 && dy < POST ? 'short' : 'wide';
       k.good = k.result === 'good';
       // It is seen to go over: the flight carries on well past the posts instead of stopping at the line.
       // Stretched along its own line, so it crosses the goal line exactly where and as high as it did.
@@ -630,14 +655,15 @@ export class Match {
   }
 
   private onGoalKick(good: boolean, why = '') {
-    const missed = why === 'charged' ? 'CHARGED DOWN' : why === 'short' ? 'DROPPED SHORT' : 'WIDE';
+    const missed = why === 'charged' ? 'CHARGED DOWN' : why === 'short' ? 'DROPPED SHORT' : why === 'post' ? 'OFF THE POST' : 'WIDE';
+    const inOff = why === 'postin' ? 'IN OFF THE POST!' : '';
     this.sfx.push(good ? 'good' : 'bad');
     if (this.gkKind === 'conv') {
       if (good) this.score[0] += 2;
-      this.show(good ? 'CONVERTED!' : missed, good ? '2 points' : '', 1.4, () => this.kickoff(0));
+      this.show(good ? inOff || 'CONVERTED!' : missed, good ? '2 points' : '', 1.4, () => this.kickoff(0));
     } else if (good) {
       this.score[0] += 3;
-      this.show('PENALTY GOAL!', '3 points', 1.6, () => this.kickoff(0));
+      this.show(inOff || 'PENALTY GOAL!', '3 points', 1.6, () => this.kickoff(0));
     } else this.show(missed, 'Their 22 drop-out. Get under it', 1.4, () => this.dropOut());
   }
 }

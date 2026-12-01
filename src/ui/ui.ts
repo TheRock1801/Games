@@ -63,10 +63,10 @@ const RUN_ARMS: Record<string, string[]> = {
   N: ['..jjjjjjjj..', '.jjjkkkkjjj.', '.sjjjjjjjjs.', '..sjjjjjjs..', '...JJJJJJ...'],
 };
 const RUN_LEGS: Record<string, string[]> = {
-  contact: ['...pppppp...', '..ppp..ppp..', '.ss.....ss..', '.ww......ww.', 'ww........ww', 'b.........bb'],
-  recoil: ['...pppppp...', '..ppp.ppp...', '.ss...ss....', 'ww....ww....', 'b.....ww....', '......bbb...'],
-  passing: ['...pppppp...', '....pppppp..', '....ss...ss.', '....ww...ww.', '....ww...bb.', '....bbb.....'],
-  flight: ['...pppppp...', '.pppp..ppp..', 'ss......ss..', 'w........ww.', 'b.........bb', '............'],
+  // a stride that stays under the body: feet no more than seven pixels apart
+  contact: ['...pppppp...', '...pp..pp...', '...s....s...', '..ww....ww..', '..w......w..', '.bb......bb.'],
+  recoil: ['...pppppp...', '...ppp.pp...', '..ss...s....', '.ww....ww...', '.b.....ww...', '.......bb...'],
+  passing: ['...pppppp...', '....pppp....', '....s.ss....', '....w..ww...', '....w..bb...', '...bbb......'],
 };
 // leaning into the run: the head a pixel ahead of the hips
 const HEAD_LEAN = HEAD.map(r => '.' + r.slice(0, -1));
@@ -109,9 +109,10 @@ function compile(rows: string[]): Spr {
 const body = (t: string, l: string) => compile([...HEAD, ...TORSO[t], ...LEGS[l]]);
 const stride = (arms: string, legs: string) => compile([...HEAD_LEAN, ...RUN_ARMS[arms], ...RUN_LEGS[legs]]);
 // eight frames, two strides: the arms swap over from one stride to the next
-const RUN = [stride('A', 'contact'), stride('A', 'recoil'), stride('N', 'passing'), stride('B', 'flight'), stride('B', 'contact'), stride('B', 'recoil'), stride('N', 'passing'), stride('A', 'flight')];
-// the body dips as the foot takes the weight and rises in the flight phase
-const RUN_BOB = [0, 1, 0, -1, 0, 1, 0, -1];
+// six frames, two strides: the arms swap over from one stride to the next
+const RUN = [stride('A', 'contact'), stride('A', 'recoil'), stride('N', 'passing'), stride('B', 'contact'), stride('B', 'recoil'), stride('N', 'passing')];
+// a slight rise as he drives through; no dip (a one-pixel dip read as a judder)
+const RUN_BOB = [0, 0, -1, 0, 0, -1];
 const SPR: Record<string, Spr> = {
   stand: body('n', 'stand'), pass: body('pass', 'half'), fend: body('fend', 'wide'),
   dive: compile(DIVE), launch: compile(LAUNCH), slide: compile(SLIDE), wrap: compile(WRAP), fall: compile(FALL), lie: compile(LIE), kneel: compile(KNEEL),
@@ -131,7 +132,7 @@ export interface Kit { c1: string; c2: string; pat?: number }
 
 // Draws a player with his feet at (fx, fy). face 1 looks right, -1 looks left. k scales the sprite.
 export function drawPlayer(g: Gfx, fx: number, fy: number, kit: Kit, skin: number, pose: SpritePose = 'stand', anim = 0, face = 1, k = 1) {
-  const frame = Math.floor(anim * 1.6) & 7;
+  const frame = Math.floor(anim * 1.2) % 6;
   const sp = pose === 'run' ? RUN[frame] : SPR[pose];
   const flat = pose === 'dive' || pose === 'lie' || pose === 'slide';
   const bob = pose === 'run' ? RUN_BOB[frame] : 0;

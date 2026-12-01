@@ -52,6 +52,19 @@ Rocky said a rebrand and several match changes "never saved from last time". No 
 - **Stadium** (`stand`, `fan` in matchscene.ts): tiered stands of supporters (home and away shirts, plain clothes, empty seats, the odd one standing) on both touchlines to the edge of the screen, steps every five rows, gangways, end stands behind both dead-ball lines. The camera can now show 50 px beyond the touchlines (was 34) and 5 m beyond the dead-ball lines.
 - Balance after this (bot, weak squad, no easing): mid-skill about 1-15, top skill about 6-8 at under a try a match. Lower than before, from the tiring and the quicker wingers; the dials are `tireAfter`, `tireLoss`, `wingSpeed`.
 
+## 2026-12-01, third brief
+- **Pitch 55 m wide** (`FW`, was 50) and **posts 6.2 m apart** (`POST` 3.1, was 2.8).
+- **Posts at a kick at goal**: round uprights (small discs) and a thin bar, from above. A kick that strikes an upright (`POST_R` 0.32 m) or the crossbar (within 0.25 m of 3 m high) bounces in or away (`PlaceKick.hit`; in more often off the inside of a post or the top of the bar), and the flight shows it (`flightAt` after `hit.t`, `DEFLECT` 0.75 s). Results `post` (OFF THE POST) and `postin` (IN OFF THE POST!). Tested.
+- **Their deep men only hang back a little** (`FH_DEPTH` 7, `FB_DEPTH` 15, were 21/36) and **never stand behind their own try line** (capped at `FL - 1` in `restSpots` and in `defend`). "Is he the fullback" checks are `deep >= 12`.
+- **Their wingers stand up with the line** (`WING_DEPTH` 2, was 8).
+- **Back into line at a ruck 20% faster** (`T.ruckReset` 1.2 on their ruck-reset pace).
+- **Stepping and bumping are about strength**: a sidestep is read far more often now (base 0.5); a back's strength (and a little speed) makes it work, a forward's step almost never does. Bump-offs: strong forwards get them (strength difference x0.012), backs rarely (x0.004). `FWDS` in attack.ts.
+- **Chips** go 6 to 14 m (were 5 to 11) and hang 0.95 s (were 0.82) at a higher arc, so they are worth chasing into the space in front of the shallower deep men.
+- **Attack shape**: one deep line, everyone about 5 m back with only a little stagger (`slotTarget`), and **the fullback out the back**, 4.5 m behind it (`outBack`). Their line marks the men in front only, and each defender **commits to his man** once that man is within 11 m of the ball across the field, so the fullback coming from out the back is the spare man.
+- **No in-match hints at all**, even in the first match (`HINTS = false`); the first match's opening card is the only explanation. Also gone: the ruck bar's instruction (only Won / Lost / Penalty! after), the kick-off's drawn ten-metre line, "Scrum: your feed", and the "Conversion, n m out" label.
+- **Run cycle redone again** (Rocky: "legs too far apart and running looks really bad"): six frames, feet never more than seven pixels apart, a one-pixel rise on the passing frame and no dip.
+- Balance after this (bot, weak squad, no easing): top skill about 5-8, 0.6 tries a match. Rocky said it felt easier to score before this brief; the bot finds it harder now.
+
 ## Design rules
 - Shapes and sprites are `Gfx.rect` on a 320x180 logical screen. Text is real type via `Gfx.label` (canvas `fillText`); the 3x5 pixel font (`Gfx.pix`) is only for numbers painted on the pitch. In a bare test harness with no `fillText`, labels fall back to the pixel font.
 - Fonts ship in `public/fonts` (Alfa Slab One, Inter, Chakra Petch; all open licence, licences alongside).

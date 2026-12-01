@@ -16,6 +16,9 @@ const TOP = 14;
 // Set once the first real match has been played. Until then the match explains the controls; after it,
 // nothing on the pitch is explained at all (Rocky, 2026-12-01: "too many instructions and text").
 export const TUTORIAL_KEY = 'trytime.tutorial.v1';
+// The in-match hints (hint bars, "swipe forward to dive" and so on). Rocky found them unnecessary even in
+// the first match (2026-12-01), so they are off; the first match's opening card is all that is explained.
+const HINTS = false;
 const VIEW_H = H - TOP;
 const ZP = 4;              // pixels a ball rises per metre of height
 const AIM_MIN = 8;         // pixels the passing thumb must pull back before an aim line appears
@@ -406,7 +409,6 @@ export class MatchScene implements Scene {
     this.drawField(g);
     const showPlay = m.play && (m.mode === 'play' || m.mode === 'ruck' || m.mode === 'banner' || m.mode === 'scrum' || m.mode === 'lineout');
     if (showPlay) this.drawPlay(g, m.play!);
-    if (m.mode === 'scrum') g.label(m.scrumFeed === 'us' ? 'Scrum: your feed' : 'Scrum: their feed', W / 2, H - 20, 10, m.scrumFeed === 'us' ? C.ink : C.red, { align: 1, display: true, a: 0.95 });
     if (m.mode === 'lineout' && m.lo && m.play) {
       this.syncLo();
       if (this.loStage !== 'throw' && m.lo.phase === 'aim') this.drawLoChoice(g); else this.drawLineout(g, m.play);
@@ -629,9 +631,15 @@ export class MatchScene implements Scene {
     const pad = x === 0 ? this.m.us.c1 : this.them.c1;
     // the target: the gap between the posts, lit right through the in-goal
     if (lit) { const pulse = 0.28 + 0.12 * Math.sin(this.now * 5); g.rect(px - 10, far, this.X(x + IG) - px + 10, near - far, C.gold, pulse); g.rect(px - 10, far, this.X(x + IG) - px + 10, 1, C.gold, 0.9); g.rect(px - 10, near - 1, this.X(x + IG) - px + 10, 1, C.gold, 0.9); }
-    g.rect(px - 2, far - 1, 5, near - far + 2, edge);
-    g.rect(px - 1, far, 3, near - far, white);
-    for (const y of [far, near]) { g.rect(px - 4, y - 4, 9, 9, edge); g.rect(px - 3, y - 3, 7, 7, pad); g.rect(px - 1, y - 1, 3, 3, white); }
+    g.rect(px - 1, far, 3, near - far, edge);
+    g.rect(px, far, 1, near - far, white);
+    // the uprights are round: a small disc each, white with a dark rim
+    const disc = (cy: number) => {
+      for (const [dx, dy, w, h] of [[-1, -2, 3, 1], [-2, -1, 5, 3], [-1, 2, 3, 1]] as const) g.rect(px + dx - 1, cy + dy - 1, w + 2, h + 2, edge);
+      for (const [dx, dy, w, h] of [[-1, -2, 3, 1], [-2, -1, 5, 3], [-1, 2, 3, 1]] as const) g.rect(px + dx, cy + dy, w, h, white);
+      g.rect(px - 1, cy, 3, 1, pad);
+    };
+    disc(far); disc(near);
   }
 
   private drawPlay(g: Gfx, p: AttackPlay) {
@@ -726,9 +734,9 @@ export class MatchScene implements Scene {
     const bt = this.touch('ball');
     if (this.m.mode === 'play' && bt && held && (st === 'ready' || st === 'live')) this.drawAim(g, p, bt);
     if (p.flashT > 0) g.label(tc(p.flash), this.X(b.x), this.Y(b.y) - 38 * k, 9, C.gold, { align: 1, bold: true });
-    if (this.tutorial && st === 'live' && b.mode === 'kick' && b.fx > b.tx) g.label(p.recvKind === 'dropout' ? 'Their drop-out: get under it' : 'Their kick-off: get under it', W / 2, TOP + 4, 8, C.ink, { align: 1, bold: true, a: 0.9 });
-    if (this.tutorial && st === 'counter') g.label('They are running it back: your men will tackle', W / 2, TOP + 4, 8, C.ink, { align: 1, bold: true, a: 0.9 });
-    if (this.tutorial && p.canDive() && st === 'live') g.label('Swipe forward to dive', this.X(c.x), this.Y(c.y) + 6, 7, C.ink, { align: 1, a: 0.9 });
+    if (HINTS && st === 'live' && b.mode === 'kick' && b.fx > b.tx) g.label(p.recvKind === 'dropout' ? 'Their drop-out: get under it' : 'Their kick-off: get under it', W / 2, TOP + 4, 8, C.ink, { align: 1, bold: true, a: 0.9 });
+    if (HINTS && st === 'counter') g.label('They are running it back: your men will tackle', W / 2, TOP + 4, 8, C.ink, { align: 1, bold: true, a: 0.9 });
+    if (HINTS && p.canDive() && st === 'live') g.label('Swipe forward to dive', this.X(c.x), this.Y(c.y) + 6, 7, C.ink, { align: 1, a: 0.9 });
   }
 
   // Players waiting at a breakdown stand still once they have got where they are going.
@@ -809,9 +817,9 @@ export class MatchScene implements Scene {
       LO_ZONES.forEach((z, i) => { if (Math.abs(a.dist - z) < Math.abs(a.dist - LO_ZONES[zone])) zone = i; });
       this.dots(g, tx, ty - 6 * k, e.x, e.y - 6 * k, 3.5, 9, col, false);
       g.frame(e.x - 5, e.y - 18 * k, 11, 7, col);
-      if (this.tutorial) g.label(a.dist > LO_OVER ? 'Over the top, to the backs' : m.notStraightChance(a.ang) > 0 ? 'Not straight: towards your line' : a.ang > LO_STRAIGHT ? 'Drifting towards them' : `Straight, to the ${LO_NAMES[zone].toLowerCase()}`, W / 2, geo.into > 0 ? H - 31 : TOP + 22, 9, col, { align: 1, bold: true });
+      if (HINTS) g.label(a.dist > LO_OVER ? 'Over the top, to the backs' : m.notStraightChance(a.ang) > 0 ? 'Not straight: towards your line' : a.ang > LO_STRAIGHT ? 'Drifting towards them' : `Straight, to the ${LO_NAMES[zone].toLowerCase()}`, W / 2, geo.into > 0 ? H - 31 : TOP + 22, 9, col, { align: 1, bold: true });
     }
-    if (!this.tutorial) return;
+    if (!HINTS) return;
     // the hint sits at whichever edge the thrower is not standing on
     const hy = geo.into > 0 ? H - 19 : TOP;
     g.rect(this.left, hy, this.vw, 19, C.dark, 0.62);
@@ -837,7 +845,7 @@ export class MatchScene implements Scene {
     g.label(p.att[p.carrier].name, W / 2 - 36, 3.5, 7, C.gold, { align: 2 });
     g.label(`Phase ${this.m.phase}`, W / 2 + 36, 3.5, 7, C.dim);
     if (p.state === 'maul') {
-      if (!this.tutorial) return;
+      if (!HINTS) return;
       const risk = p.maulRisk();
       g.rect(this.left, H - 19, this.vw, 19, C.dark, 0.62);
       g.label('Maul: the pack is driving. Touch to play the ball away', W / 2, H - 17, 7, C.ink, { align: 1 });
@@ -850,16 +858,14 @@ export class MatchScene implements Scene {
       this.drawWind(g, this.left + 6, TOP + 16);
       if (a) { const ex = this.X(a.x), ey = this.Y(a.y); g.frame(ex - 7, ey - 4, 15, 9, C.gold); g.frame(ex - 4, ey - 2, 9, 5, C.ink); }
       this.miniMap(g, c, a);
-      if (!this.tutorial) return;
+      if (!HINTS) return;
       g.rect(this.left, H - 19, this.vw, 19, C.dark, 0.62);
       g.label('Kick for touch: pull back to aim, let go to kick', W / 2, H - 17, 7, C.ink, { align: 1 });
       g.label('It is live until it crosses a touchline. They can catch it; so can you', W / 2, H - 9, 6.5, C.dim, { align: 1 });
       return;
     }
     if (p.koOnly) {
-      const tx = this.X(60);
-      for (let y = 0; y < FW * this.sy; y += 6) g.rect(tx, this.Y(0) + y, 1, 3, C.gold, 0.8);
-      if (!this.tutorial) return;
+      if (!HINTS) return;
       g.rect(this.left, H - 19, this.vw, 19, C.dark, 0.62);
       g.label('Kick-off: pull back to aim, let go to kick. It cannot be passed', W / 2, H - 17, 7, C.ink, { align: 1 });
       g.label('It must reach the dashed ten-metre line. A short high one can be chased down', W / 2, H - 9, 6.5, C.dim, { align: 1 });
@@ -876,7 +882,7 @@ export class MatchScene implements Scene {
         g.label(`${i + 1}  ${f.name}`, s[0] + 6, s[1] + 3.5, 7.5, on ? C.dark : C.ink, { bold: true });
       });
     }
-    if (!this.tutorial || this.plays > 6 || this.bookOpen) return;
+    if (!HINTS || this.plays > 6 || this.bookOpen) return;
     g.rect(this.left, H - 23, this.vw, 23, C.dark, 0.62);
     g.rect(W / 2, H - 20, 1, 17, C.ink, 0.35);
     g.label('Left thumb runs', W / 2 - 8, H - 21, 7.5, C.gold, { align: 2, bold: true });
@@ -891,8 +897,7 @@ export class MatchScene implements Scene {
     const t = this.m.timing!;
     const pw = 168, px = W / 2 - pw / 2, py = H - 31;
     g.card(px, py, pw, 28, C.dark, 0.74); g.rect(px + 1, py, pw - 2, 1, C.gold);
-    const note = t.done ? (t.result === 'perfect' ? 'Penalty won!' : t.result === 'good' ? 'Secured' : 'Lost it') : 'Contested ruck: tap to win the ball';
-    g.label(note, W / 2, py + 3, 7.5, t.done ? (t.result === 'miss' ? C.red : C.gold) : C.ink, { align: 1, bold: true });
+    if (t.done) g.label(t.result === 'perfect' ? 'Penalty!' : t.result === 'good' ? 'Won' : 'Lost', W / 2, py + 3, 7.5, t.result === 'miss' ? C.red : C.gold, { align: 1, bold: true });
     const bx = px + 8, bw = pw - 16, by = py + 14;
     g.rect(bx, by, bw, 8, C.panel);
     g.rect(bx + t.lo * bw, by, (t.hi - t.lo) * bw, 8, C.green);
@@ -1026,7 +1031,7 @@ export class MatchScene implements Scene {
 
     this.drawWind(g, this.left + 6, TOP + 16);
     const dist = Math.round(Math.hypot(FL - k.from.x, MID - k.from.y));
-    g.label(`${conv ? 'Conversion' : 'Penalty kick'}, ${dist} m out`, this.left + 6, TOP + 4, 8, C.gold, { bold: true });
+    void dist;
     if (k.phase !== 'wait' && k.phase !== 'aim') return;
     const t = this.touch('ball'), a0 = t ? this.aimOf(t) : null, a = a0 ? m.aimGoal(a0.ax, a0.ay, a0.power) : null;
     if (t) { g.frame(t.x0 - 4, t.y0 - 4, 9, 9, C.ink); g.rect(t.x - 2, t.y - 2, 5, 5, C.gold, 0.8); }
@@ -1041,9 +1046,9 @@ export class MatchScene implements Scene {
       for (let i = 1; i <= 22; i++) { const f = i / 22; g.rect(fx + (ex - fx) * f - 1, fy + (ey - fy) * f - 1, 2, 2, col); }
       g.frame(ex - 5, ey - 3, 11, 7, col);
       if (reach) { const cx = this.X(FL), cy = this.Y(yAt); g.frame(cx - 4, cy - 4, 9, 9, col); g.rect(cx - 1, cy - 1, 3, 3, col); }
-      if (!reach && this.tutorial) g.label('Not far enough: pull back further', W / 2, H - 33, 8, C.red, { align: 1, bold: true });
+      if (!reach && HINTS) g.label('Not far enough: pull back further', W / 2, H - 33, 8, C.red, { align: 1, bold: true });
     }
-    if (!this.tutorial) return;
+    if (!HINTS) return;
     g.rect(this.left, H - 19, this.vw, 19, C.dark, 0.62);
     g.label(conv ? 'Pull back to aim, let go to kick. Their man charges as soon as you touch' : 'Pull back to aim, let go to kick', W / 2, H - 17, 7, C.ink, { align: 1 });
     g.label('The dotted line is still air. Allow for the wind', W / 2, H - 9, 6.5, C.dim, { align: 1 });
