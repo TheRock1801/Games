@@ -3,6 +3,7 @@ import { TEAMS, CLUB_IDS, URC_IDS, NATION_IDS, WC_POOLS, COMP_NAMES } from '../d
 import { SLOTS, type Attr, type Career, type Comp, type Fixture, type MatchResult, type Player, type Team } from './types';
 import { genPlayer, ovr, salaryFor } from './players';
 import { advance, newComp, record, simFixture, standings } from './competition';
+import { populateRoster } from '../data/roster-editor';
 
 // The salary cap, in thousands: $1M. Fictional money, like everything else in the market.
 export const CAP = 1000, START_YEAR = 2026, SAVE_KEY = 'trytime.save.v1';
@@ -46,6 +47,8 @@ export function newCareer(seed: number, teamId: string, mode: 'career' | 'cup' =
       hero.star = true; hero.age = rng.int(22, 25); hero.pot = clamp(ovr(hero) + rng.int(4, 9), 0, 99); hero.years = 3;
       roster[at] = hero;
     }
+    // real-player name placeholders for the World Cup nations, and any character edits from the portal
+    populateRoster(d.id, roster);
     // squad players come cheap; it is the featured men who cost
     if (d.kind === 'club') for (const p of roster) p.salary = Math.round(salaryFor(ovr(p)) * (mine && !p.star ? 0.66 : 0.9));
     teams[d.id] = { id: d.id, name: d.name, kind: d.kind, base: d.base, c1: d.c1, c2: d.c2, names: d.names, six: d.league === 'urc', roster };
@@ -109,7 +112,7 @@ function refreshMarket(c: Career, rng: Rng) {
 
 // Pays for a new market: ten different players. Nothing else refreshes it during a season.
 export function rerollMarket(c: Career): boolean {
-  if (c.credits < REFRESH_COST || c.teams[c.teamId].kind !== 'club' || c.mode === 'cup') return false;
+  if (c.credits < REFRESH_COST || c.teams[c.teamId].kind !== 'club' || inWorldCup(c)) return false;
   c.credits -= REFRESH_COST;
   withRng(c, rng => refreshMarket(c, rng));
   return true;
@@ -322,9 +325,12 @@ export function slotFor(c: Career, p: Player): number {
   return best;
 }
 
+// A World Cup squad is fixed: no signing, training or facilities while one is on (Tiny Rugby Simulator, 24 Nov).
+export const inWorldCup = (c: Career) => c.mode === 'cup' || c.stage === 'worldcup';
+
 export function canSign(c: Career, slot: number, p: Player): boolean {
   const t = c.teams[c.teamId];
-  return t.kind === 'nation' || capUsed(t) - t.roster[slot].salary + p.salary <= CAP;
+  return !inWorldCup(c) && t.kind === 'club' && !!t.roster[slot] && capUsed(t) - t.roster[slot].salary + p.salary <= CAP;
 }
 
 export function sign(c: Career, slot: number, p: Player): boolean {
@@ -341,6 +347,7 @@ export function sign(c: Career, slot: number, p: Player): boolean {
 }
 
 export function train(c: Career, slot: number, a: Attr): boolean {
+  if (inWorldCup(c)) return false;
   const p = c.teams[c.teamId].roster[slot];
   if (c.credits < TRAIN_COST || p[a] >= 99) return false;
   p[a]++; c.credits -= TRAIN_COST;
@@ -348,6 +355,7 @@ export function train(c: Career, slot: number, a: Attr): boolean {
 }
 
 export function upgrade(c: Career, f: 'train' | 'med'): boolean {
+  if (inWorldCup(c)) return false;
   const lvl = c.fac[f];
   if (lvl >= 3 || c.credits < FAC_COST[f][lvl]) return false;
   c.credits -= FAC_COST[f][lvl]; c.fac[f]++;

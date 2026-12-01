@@ -1,6 +1,6 @@
 {
-  "name": "The Rugby Simulator",
-  "short_name": "Rugby Sim",
+  "name": "Tiny Rugby Simulator",
+  "short_name": "Tiny Rugby",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "landscape",

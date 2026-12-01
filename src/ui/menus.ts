@@ -10,7 +10,7 @@ import { Rng } from '../engine/rng';
 import { MarketScene } from './market';
 import { leagueRounds, standings } from '../career/competition';
 import {
-  CREDIT_SCALE, FAC_COST, activeComp, easeOf, activeTeamId, finishRound, isWcYear, newCareer, ordinal, pickWc, proceed,
+  CREDIT_SCALE, FAC_COST, activeComp, inWorldCup, easeOf, activeTeamId, finishRound, isWcYear, newCareer, ordinal, pickWc, proceed,
   startNextYear, upgrade, userFixture,
 } from '../career/career';
 import { sideFromTeam } from '../match/side';
@@ -62,6 +62,7 @@ export function route(game: Game): Scene {
 // After a round: the credits it paid, shown once, and then on to wherever the career goes next.
 function afterRound(game: Game): Scene {
   const c = game.career!, next = () => (c.stage === 'season' || c.stage === 'worldcup' ? new MatchCentreScene(game) : route(game));
+  if (inWorldCup(c)) { c.lastEarn = null; return next(); } // no credits at a World Cup
   return c.lastEarn ? new EarnScene(game, next) : next();
 }
 
@@ -91,13 +92,15 @@ export function chrome(game: Game, g: Gfx, active: number): boolean {
   g.rect(g.left, 0, g.vw, 19, C.dark);
   kitBadge(g, 6, 3, team, 9, 13);
   g.label(tc(team.name), 20, 3.5, 11, C.ink, { display: true });
-  g.label(`Credits: ${c.credits}`, W - 8, 5, 8.5, C.gold, { align: 2, bold: true });
-  const tw = W / TABS.length;
+  // At a World Cup the squad is fixed: no credits shown and no Open Market tab
+  const wc = inWorldCup(c), tabs = wc ? TABS.slice(0, 4) : TABS;
+  g.label(wc ? 'WORLD CUP' : `Credits: ${c.credits}`, W - 8, 5, 8.5, C.gold, { align: 2, bold: true });
+  const tw = W / tabs.length;
   g.rect(g.left, 19, g.vw, 15, C.panel);
-  for (let i = 0; i < TABS.length; i++) {
+  for (let i = 0; i < tabs.length; i++) {
     const r: Rect = [i * tw, 19, tw, 15], on = i === active;
     if (on) { g.rect(r[0] + 2, 19, tw - 4, 15, C.bg); g.rect(r[0] + 2, 19, tw - 4, 2, C.gold); }
-    g.label(TABS[i], r[0] + tw / 2, 22.8, 6.3, on ? C.gold : C.dim, { align: 1, bold: on });
+    g.label(tabs[i], r[0] + tw / 2, 22.8, 6.3, on ? C.gold : C.dim, { align: 1, bold: on });
     if (!on && game.tap && inRect(game.tap, r)) { game.tap = null; game.go(tabScene(game, i)); return true; }
   }
   return false;
@@ -137,7 +140,7 @@ export class TitleScene implements Scene {
       const fl = (tau - tp) / FLY, from = x - V * (tau - tp), to = x + V * (HALF - tau) - CATCH;
       drawMatchBall(g, from + (to - from) * fl + 4, cy + (sy - cy) * fl - 7 - Math.sin(fl * Math.PI) * 4);
     }
-    // The title: RUGBY, huge, heavy and square with a hard shadow like a painted sign. "The" and "simulator"
+    // The title: RUGBY, huge, heavy and square with a hard shadow like a painted sign. "Tiny" and "simulator"
     // are small blocky pixel words laid over its top-left and bottom-right corners.
     for (const dx of [-1.2, 0, 1.2]) g.label('RUGBY', W / 2 + dx + 3, 11, 66, C.dark, { align: 1, display: true });
     for (const dx of [-1.2, 0, 1.2]) g.label('RUGBY', W / 2 + dx, 8, 66, C.gold, { align: 1, display: true });
@@ -145,7 +148,7 @@ export class TitleScene implements Scene {
       for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [2, 2]]) g.pix(s, x + ox, y + oy, C.dark, sc, align);
       g.pix(s, x, y, C.ink, sc, align);
     };
-    blocky('THE', W / 2 - 104, 7, 3, 0);
+    blocky('TINY', W / 2 - 104, 7, 3, 0);
     blocky('SIMULATOR', W / 2 + 108, 62, 3, 2);
     if (this.count) {
       if (button(game, g, W / 2 - 138, 136, 134, 30, 'CONTINUE CAREER', { primary: true, size: 11 })) { game.go(new CareersScene(game)); return; }
@@ -261,7 +264,7 @@ export class MyCareerScene implements Scene {
     if (button(game, g, bx, CONTENT_Y + 48, bw, 20, this.history ? 'Back to summary' : 'Career history', { col: C.panel2, size: 8 })) this.history = !this.history;
     if (button(game, g, bx, CONTENT_Y + 72, bw, 20, isMuted() ? 'Sound: off' : 'Sound: on', { col: C.panel2, size: 8 })) setMuted(!isMuted());
     if (button(game, g, bx, CONTENT_Y + 98, bw, 20, 'Save and quit', { size: 8 })) { saveGame(game); game.go(new TitleScene(game)); }
-    g.label(`Reputation ${Math.round(c.rep)}   Morale ${Math.round(c.morale)}   Every match earns credits; a win earns more`, 8, 164, 6.5, C.dim);
+    g.label(inWorldCup(c) ? 'International squads are fixed for this tournament' : `Reputation ${Math.round(c.rep)}   Morale ${Math.round(c.morale)}   Every match earns credits; a win earns more`, 8, 164, 6.5, C.dim);
   }
 }
 

@@ -1,6 +1,6 @@
-# The Rugby Simulator (folder: try-time) — CLAUDE.md
+# Tiny Rugby Simulator (folder: try-time) — CLAUDE.md
 
-Personal project (Rocky). **Renamed "The Rugby Simulator" on 2026-12-01** (was Try Time; the folder, save keys `trytime.*` keep the old name; the package is `therugbysimulator.game`). A retro rugby game for phones: club careers, a World Cup, set plays. Not Harrows work: never use the Harrows git identity, repos or accounts here.
+Personal project (Rocky). **Named "Tiny Rugby Simulator" (TRS)** (2026-12-02; it was briefly "The Rugby Simulator" on 2026-12-01) (was Try Time; the folder, save keys `trytime.*` keep the old name; the package is `therugbysimulator.game`). A retro rugby game for phones: club careers, a World Cup, set plays. Not Harrows work: never use the Harrows git identity, repos or accounts here.
 
 **Path:** `C:/Users/rockyj/try-time` · **Stack:** Vite + TypeScript, plain Canvas 2D, Vitest. No server, no game engine. Mobile only (landscape, two thumbs); the developer portal is the one desktop thing.
 
@@ -70,6 +70,20 @@ Rocky said a rebrand and several match changes "never saved from last time". No 
 - **Everyone runs 15% slower** (`runSpeed` default 0.85, was 1); pass speed is unchanged, so moving the ball beats running it. Rocky asked whether this would be better; it was done as a first try, one dial to undo.
 - **Legs redone a third time** (Rocky: very skinny, no crossover, a crab walk): two pixels thick, the far leg drawn a shade darker (palette keys P S W B), and a six-frame cycle in which the legs swing past each other (`strikeN plantN crossF strikeF plantF crossN`), the near arm against the near leg.
 - Balance after this (bot, weak squad, no easing): top skill about 2-10, 0.3 tries a match. The bot mostly runs, so a passing player should do better, but this is the hardest it has been; the dials if it is too hard: `runSpeed` back up, `wingSpeed`, `tireLoss`, `ruckReset`, `tackleSuccess`.
+
+## GitHub and the 24 November "lost" work
+- **The game is in Rocky's personal repo github.com/TheRock1801/games**, in the folder `tiny-rugby-simulator/` (the repo root has a README). TheRock1801 is the only GitHub login git has on this PC; the gh CLI is not installed, so a new repo can only be made by Rocky in the browser.
+- On 2026-11-24 a separate session (not this PC) worked on the game in that repo as "Tiny Rugby Simulator": rebrand, overhead conversion posts, first-match-only instructions, real-name World Cup squads, a character studio, a World Cup transfer lock, names fitted to squad cards. None of it reached ~/try-time, which is why Rocky kept saying work had been "lost". Before saying something was never built, look there.
+- On 2026-12-02 Rocky chose to bring four of those features into this version (below) and make this version the main one in the repo. This PC's own history is also on the branch `rugby-simulator-pc-2026-12-02`.
+- **To save to GitHub:** `bash tools/push-github.sh` (commit first). It pushes this repo to the `pc` branch of `games`, then merges it into `main` under `tiny-rugby-simulator/` (a subtree merge, this version winning) and pushes main.
+
+## Ported from the 24 November work (2026-12-02)
+- **Real-name placeholders for all 24 World Cup squads** (`src/data/international-names.ts`, copied as is; order = `SLOTS`). They are other people's names: like the team names, they need replacing or permission before the game is sold or published on Play. Clubs keep generated names.
+- **Character studio** in the developer portal (`src/dev/characters.ts`, a section under the tuning): pick any country or club, edit each of the twelve: name, age, skin, featured, and this version's five ratings (speed, strength, handling, kicking, stamina; the 24 Nov version had passing and tackling, which this version does not store). Drafts autosave in the browser; "Play this country" runs a test match (`?screen=international&team=XXX`); "Publish" writes `src/data/roster-overrides.json` through `/__dev/publish-rosters` (local only). `populateRoster` in `src/data/roster-editor.ts` applies names, published edits and (dev builds only) drafts when a career is created. Existing careers are unchanged.
+- **World Cup squads are fixed** (`inWorldCup` in career.ts): no signing, training, facilities or market refresh during a World Cup (stand-alone or after a season); the Open Market tab and the credits are hidden, no credits are paid, and the My Career footer says so.
+- **Long names fit the squad cards** (`fitPlayerName` in squad.ts: "S. Feinberg-Mngomezulu").
+- Tests: `tests/internationals.test.ts` (copied).
+- Not ported (rebuilt differently here already, from Rocky's later briefs): their overhead posts, first-match instructions, mobile-play changes and title (theirs: yellow RUGBY; here orange on teal, the chosen theme).
 
 ## 2026-12-01, fifth brief
 - **Driving into contact** (`drive()`, `driveT`, `Tackle.drive`): a quick press on the running side (under 0.3 s, thumb not moved, ball already in hand) makes the carrier go low for 1.2 s. Met head on, there is no bump-off; he carries the tackler back 0.2 to 2.6 m (forwards more, plus strength, plus up to two supporters within 3.5 m) before the ruck, and over the line it is a try. Banner DRIVING! for a big one.

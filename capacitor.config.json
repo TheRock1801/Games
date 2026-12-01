@@ -1,6 +1,6 @@
 {
   "appId": "therugbysimulator.game",
-  "appName": "The Rugby Simulator",
+  "appName": "Tiny Rugby Simulator",
   "webDir": "dist",
   "backgroundColor": "#0f1923",
   "android": {
