@@ -7,6 +7,8 @@
 //
 // `base` is overall strength. `names` picks the pool player names are generated from.
 // `league` is the club competition a team plays in; nations have none.
+import { SAFE_CLUB_NAMES, SAFE_COMP_NAMES, SAFE_NAMES } from './safe-names';
+
 export interface TeamDef {
   id: string; name: string; kind: 'club' | 'nation'; base: number;
   c1: string; c2: string; names: string; league?: 'super' | 'urc'; six?: boolean;
@@ -70,6 +72,12 @@ export const TEAMS: TeamDef[] = [
   { id: 'TON', name: 'Tonga', kind: 'nation', base: 72, c1: '#d62839', c2: '#f4f1de', names: 'PAC' },
   { id: 'ZIM', name: 'Zimbabwe', kind: 'nation', base: 60, c1: '#2e8b3d', c2: '#f6c62d', names: 'RSA' },
 ];
+
+// A release build swaps the real club and competition names for original ones (see safe-names.ts).
+if (SAFE_NAMES) {
+  for (const d of TEAMS) if (SAFE_CLUB_NAMES[d.id]) d.name = SAFE_CLUB_NAMES[d.id];
+  Object.assign(COMP_NAMES, SAFE_COMP_NAMES);
+}
 
 // The six World Cup pools, as drawn.
 export const WC_POOLS = [
