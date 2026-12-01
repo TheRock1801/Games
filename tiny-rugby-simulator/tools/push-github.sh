@@ -7,7 +7,7 @@
 # Uses the TheRock1801 login git already has saved. Never the Harrows identity.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-REPO=https://github.com/TheRock1801/games.git
+REPO=https://github.com/TheRock1801/Games.git
 PREFIX=tiny-rugby-simulator
 WORK="${TMPDIR:-${TEMP:-/tmp}}/trs-games-sync"
 
