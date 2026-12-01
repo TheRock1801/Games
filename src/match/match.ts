@@ -77,6 +77,8 @@ export class Match {
   timing: Timing | null = null; timingKind: 'ruck' = 'ruck'; private holdT = 0;
   lo: Lineout | null = null;
   scrumFeed: 'us' | 'them' = 'us'; // whose put-in the scrum is
+  // Rugby league: tackles made in this set of six. After the sixth it is a handover.
+  tackles = 0;
   tkick: LongKick | null = null;   // a penalty kick for touch
   ruckIntro = 0;                   // seconds of the CONTESTED call still to run
   noContest = false;               // training runs: no ruck contests, a tackle just ends the run
@@ -126,8 +128,8 @@ export class Match {
     if (this.knockout && this.score[0] === this.score[1]) {
       const edge = (this.us.att + this.us.def - this.them.att - this.them.def) / 200;
       const win = this.rng.chance(clamp(0.5 + edge, 0.2, 0.8));
-      this.score[win ? 0 : 1] += 3;
-      this.note = win ? 'Won by a golden point drop goal' : 'Lost to a golden point drop goal';
+      this.score[win ? 0 : 1] += 1;
+      this.note = win ? 'Won by a golden point field goal' : 'Lost to a golden point field goal';
     }
     this.mode = 'fulltime';
   }
@@ -156,10 +158,14 @@ export class Match {
     this.play!.receiveKick(78, MID, 'dropout');
   }
 
+  // League: a ball that goes dead off our kick (a missed field goal or penalty goal, a kick through the
+  // in-goal) is their twenty-metre restart: their ball, a new set, from their 20.
+  private restart20() { this.startOpp({ x: 80, kind: 'turnover' }); }
+
   // A fresh passage of play from a restart. Once it is going, tackles and rucks happen inside it:
   // the same players carry on from where they are until we score or lose the ball.
   startPlay(cfg: StartCfg, mode: Mode = 'play') {
-    this.phase = 1;
+    this.phase = 1; this.tackles = 0;
     this.play = new AttackPlay(this.us.runners, this.them.tacklers, { ...cfg, fatigue: clamp(this.clock / (HALF * 2), 0, 1), ease: this.them.ease ?? 0 }, this.rng);
     this.feeder = -1;
     this.seenRuck = 0; this.lastT = 0; this.phaseX = this.play.startX;
@@ -184,7 +190,7 @@ export class Match {
     if (this.clockCheck()) return;
     this.spot = { x: n.x, y: n.y };
     if (n.k === 'scrum') this.startScrum('us');
-    else if (n.k === 'lineout') this.startLineout(n.x, n.y);
+    else if (n.k === 'lineout') { this.spot = { x: n.x, y: n.y < MID ? 20 : FW - 20 }; this.startScrum('us'); }
     else if (n.k === 'penalty') this.penaltyMenu();
     else if (n.k === 'open') this.startPlay({ x: n.x, y: n.y, kind: 'open' });
     else this.startPlay({ x: n.x, y: n.y, kind: 'ruck', quick: true });
@@ -213,8 +219,8 @@ export class Match {
       this.startOpp({ x: s.x, kind: 'scrum' });
       return;
     }
-    if (rng.chance(clamp(0.05 - edge, 0.02, 0.15))) { this.show('SCRUM LOST', `${this.them.name} drove ${this.us.name} off the ball`, 1.6, () => this.startOpp({ x: s.x, kind: 'turnover' })); return; }
-    if (rng.chance(clamp(0.05 + edge, 0.01, 0.15))) { this.show('SCRUM PENALTY', `To ${this.us.name}`, 1.4, () => this.penaltyMenu()); return; }
+    if (rng.chance(clamp(0.02 - edge, 0.005, 0.06))) { this.show('SCRUM LOST', `${this.them.name} drove ${this.us.name} off the ball`, 1.6, () => this.startOpp({ x: s.x, kind: 'turnover' })); return; }
+
     this.play!.releaseSet();
     this.mode = 'play';
   }
@@ -580,6 +586,12 @@ export class Match {
     this.spot = { x: r.x, y: r.y };
     this.clock += 18;
     if (this.clockCheck()) return;
+    this.tackles++;
+    if (this.tackles >= 6 && !this.noContest) {
+      this.sfx.push('whistle');
+      this.show('HANDOVER', `Six tackles. ${this.them.name} ball`, 1.5, () => this.startOpp({ x: clamp(r.x, 1, 99), kind: 'turnover' }));
+      return;
+    }
     // Caught behind the gain line with the defence on top: the ball is often lost.
     // Rare now, and always shown: caught behind the gain line with nobody near, their man gets over the ball.
     if (!this.noContest && (p.lastGain < GAINLINE && p.ruckSupport === 0 && rng.chance(T.gainlineLoss * 3) || p.lastGain < GAINLINE && rng.chance(T.gainlineLoss))) { p.ruckOk = rng.chance(0.1) ? 'pen' : 'steal'; return; }
@@ -610,14 +622,14 @@ export class Match {
     switch (e.k) {
       case 'try': {
         this.stats.metres += Math.max(0, FL - this.phaseX);
-        this.score[0] += 5; this.tries[0]++; this.sfx.push('try');
+        this.score[0] += 4; this.tries[0]++; this.sfx.push('try');
         // taken in line with where the ball was grounded: under the posts is close, out wide is a long way back
         const back = clamp(Math.abs(e.y - MID) * 1.05 + 11, 12, 28);
         this.show('TRY!', p.att[e.who].name, 2.4, () => this.startGoalKick('conv', FL - back, e.y));
         break;
       }
       case 'tackled':
-        this.show('HELD IN GOAL', `Five-metre scrum to ${this.them.name}`, 1.8, () => { this.spot = { x: 5, y: clamp(e.y, 6, FW - 6) }; this.startScrum('them'); });
+        this.show('HELD UP', `Handover. ${this.them.name} ball on their ten`, 1.8, () => this.startOpp({ x: 90, kind: 'turnover' }));
         break;
       case 'turnover': {
         this.sfx.push('bad');
@@ -632,21 +644,21 @@ export class Match {
       }
       case 'lineoutUs':
         this.sfx.push('good');
-        this.show(e.pen ? 'FOUND TOUCH' : '50:22!', `${this.us.name} lineout`, e.pen ? 1.2 : 1.8, () => { if (!this.clockCheck()) this.startLineout(e.x, e.y); });
+        this.show(e.pen ? 'FOUND TOUCH' : '40/20!', `${this.us.name} tap restart. A new set`, e.pen ? 1.2 : 1.8, () => this.ourBall({ x: e.x, y: e.y < MID ? 10 : FW - 10, kind: 'tap' }));
         break;
       case 'dropgoal':
-        if (e.good) { this.score[0] += 3; this.sfx.push('good'); this.show('DROP GOAL!', '3 points', 2, () => this.kickoff(0)); }
-        else { this.sfx.push('bad'); this.show('DROP GOAL MISSED', `${this.them.name} drop out from their 22`, 1.6, () => this.dropOut()); }
+        if (e.good) { this.score[0] += 1; this.sfx.push('good'); this.show('FIELD GOAL!', '1 point', 2, () => this.kickoff(0)); }
+        else { this.sfx.push('bad'); this.show('FIELD GOAL MISSED', `${this.them.name} twenty-metre restart`, 1.6, () => this.restart20()); }
         break;
       case 'dropout':
-        this.show('BALL DEAD', `${this.them.name} drop out from their 22`, 1.4, () => this.dropOut());
+        this.show('BALL DEAD', `${this.them.name} twenty-metre restart`, 1.4, () => this.restart20());
         break;
       case 'oppTackled':
         // the counter is stopped: from here their possession goes on in the defence box
         this.show('TACKLED', `${this.them.name} ball`, 1.1, () => this.startOpp({ x: clamp(e.x, 1, 99), kind: 'turnover' }));
         break;
       case 'oppTry': {
-        this.score[1] += 5; this.tries[1]++; this.clock += 80;
+        this.score[1] += 4; this.tries[1]++; this.clock += 80;
         const conv = rng.chance(clamp(0.68 + (this.them.kick - 75) / 120, 0.3, 0.95));
         if (conv) this.score[1] += 2;
         this.show(`TRY TO ${this.them.name.toUpperCase()}`, conv ? 'Converted' : 'Conversion missed', 2.2, () => this.kickoff(1));
@@ -654,7 +666,7 @@ export class Match {
       }
       case 'oppTouch':
         this.sfx.push('good');
-        this.show('INTO TOUCH', `${this.us.name} lineout`, 1.3, () => { if (!this.clockCheck()) this.startLineout(e.x, e.y); });
+        this.show('INTO TOUCH', `Scrum to ${this.us.name}`, 1.3, () => { this.spot = { x: e.x, y: e.y < MID ? 20 : FW - 20 }; this.startScrum('us'); });
         break;
     }
   }
@@ -667,8 +679,8 @@ export class Match {
       if (good) this.score[0] += 2;
       this.show(good ? inOff || 'CONVERTED!' : missed, good ? '2 points' : '', 1.4, () => this.kickoff(0));
     } else if (good) {
-      this.score[0] += 3;
-      this.show(inOff || 'PENALTY GOAL!', '3 points', 1.6, () => this.kickoff(0));
-    } else this.show(missed, `${this.them.name} drop out from their 22`, 1.4, () => this.dropOut());
+      this.score[0] += 2;
+      this.show(inOff || 'PENALTY GOAL!', '2 points', 1.6, () => this.kickoff(0));
+    } else this.show(missed, `${this.them.name} twenty-metre restart`, 1.4, () => this.restart20());
   }
 }

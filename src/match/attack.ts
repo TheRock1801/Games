@@ -279,7 +279,7 @@ export class AttackPlay {
   }
   // Tackling is sharper or softer inside the defence's own 22, which is what makes tries hard or easy.
   // On their own line it is sharper again: the last few metres are the hardest on the pitch.
-  private tkl(x: number) { return T.tackleSuccess * (x > 78 ? T.tryDifficulty : 1) * (x > 92 ? T.goalLineD : 1) * (1 - 0.3 * this.ease); }
+  private tkl(x: number) { return T.tackleSuccess * (x > 80 ? T.tryDifficulty : 1) * (x > 92 ? T.goalLineD : 1) * (1 - 0.3 * this.ease); }
   private free(m: Man) { return m.down <= 0 && m.job === 0; }
   private up(d: Def) { return d.stun <= 0 && d.st !== 'miss' && !d.bound; }
   private slot(i: number) { return this.ord.indexOf(i); }
@@ -644,7 +644,7 @@ export class AttackPlay {
     const dist = (box ? (9 + 17 * power) * (0.8 + c.kck / 500) : power < 0.3 ? (6 + 27 * power) * (0.85 + c.kck / 650) : (6 + 49 * power) * (0.75 + c.kck / 400)) * T.kickDist;
     const x = c.x + ux * dist, y = c.y + uy * dist;
     let drop = false;
-    if (!box && c.x >= 78 && x >= FL) { // only from inside their 22
+    if (!box && c.x >= 60 && x >= FL) { // a field goal: from inside their 40
       const yAt = c.y + (y - c.y) * ((FL - c.x) / (x - c.x));
       drop = Math.abs(yAt - MID) < 3.6;
     }
@@ -1080,7 +1080,7 @@ export class AttackPlay {
       if (b.x >= FL) { this.whistle({ k: 'dropout', x: 48 }); return true; }
       // 50:22: kicked from our own half, bounced, and out inside their 22 is our throw
       if (this.penLive) this.whistle({ k: 'lineoutUs', x: clamp(b.x, 5, 95), y: edge, pen: true });
-      else if (this.kicked && this.kickX < 50 && b.x >= 78) this.whistle({ k: 'lineoutUs', x: Math.min(b.x, 95), y: edge });
+      else if (this.kicked && this.kickX < 40 && b.x >= 80) this.whistle({ k: 'lineoutUs', x: Math.min(b.x, 95), y: edge }); // a 40/20
       else this.whistle({ k: 'turnover', x: clamp(b.x, 1, FL - 1), y: edge, why: 'touch' });
       return true;
     }

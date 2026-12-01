@@ -1,6 +1,6 @@
 {
-  "name": "Tiny Rugby Simulator",
-  "short_name": "Tiny Rugby",
+  "name": "Tiny League Simulator",
+  "short_name": "Tiny League",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "landscape",

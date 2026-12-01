@@ -7,7 +7,8 @@ import { C, button, drawFace, inRect, tc, type Rect } from './ui';
 import { CONTENT_Y, chrome, saveGame } from './menus';
 
 const POS: Record<string, string> = {
-  PR: 'Prop', HK: 'Hooker', LK: 'Lock', FL: 'Flanker', N8: 'Number 8', HB: 'Halfback', FH: 'First five', WG: 'Wing', FB: 'Fullback', CE: 'Centre',
+  // rugby league names for the same twelve slots
+  PR: 'Prop', HK: 'Hooker', LK: 'Second row', FL: 'Second row', N8: 'Lock', HB: 'Halfback', FH: 'Five-eighth', WG: 'Wing', FB: 'Fullback', CE: 'Centre',
 };
 // Long international names keep the surname on the small squad cards: "Sacha Feinberg-Mngomezulu" becomes
 // "S. Feinberg-Mngomezulu", and only if even that will not fit is it cut short. (From the 24 Nov work.)

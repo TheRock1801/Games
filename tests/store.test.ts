@@ -53,13 +53,13 @@ it.skipIf(!process.env.STORE)('store listing images', () => {
     drawPlayer(g, 168, 148, kit, 3, 'pass', 0, 1, 1.4);
     drawPlayer(g, 222, 128, kit, 0, 'dive', 0, 1, 1.4);
     drawMatchBall(g, 238, 120, 1.4);
-    for (const dx of [-1.2, 0, 1.2]) g.label('RUGBY', W / 2 + dx + 3, 22, 62, C.dark, { align: 1, display: true });
-    for (const dx of [-1.2, 0, 1.2]) g.label('RUGBY', W / 2 + dx, 19, 62, C.gold, { align: 1, display: true });
+    for (const dx of [-1.2, 0, 1.2]) g.label('LEAGUE', W / 2 + dx + 3, 24, 54, C.dark, { align: 1, display: true });
+    for (const dx of [-1.2, 0, 1.2]) g.label('LEAGUE', W / 2 + dx, 21, 54, C.gold, { align: 1, display: true });
     const blocky = (s: string, x: number, y: number, align: 0 | 2) => {
       for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [2, 2]]) g.pix(s, x + ox, y + oy, C.dark, 3, align);
       g.pix(s, x, y, C.ink, 3, align);
     };
-    blocky('TINY', W / 2 - 98, 17, 0); blocky('SIMULATOR', W / 2 + 102, 70, 2);
+    blocky('TINY', W / 2 - 106, 18, 0); blocky('SIMULATOR', W / 2 + 110, 68, 2);
     writeFileSync('store/feature-graphic.png', canvas.toBuffer('image/png'));
   }
   copyFileSync('public/icon-512.png', 'store/icon-512.png');

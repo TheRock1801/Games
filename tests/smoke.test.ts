@@ -41,7 +41,7 @@ describe('smoke', () => {
       console.log(`seed ${seed}: screens ${[...seen].join(', ')}; matches started ${matches}; year ${game.career?.year}`);
       expect(rects()).toBeGreaterThan(1000);
       expect(seen.has('SquadScene') || seen.has('MyCareerScene')).toBe(true);
-      const raw = mem.get([...mem.keys()].find(k => k.startsWith('trytime.career.')) ?? '');
+      const raw = mem.get([...mem.keys()].find(k => k.startsWith('tinyleague.career.')) ?? '');
       expect(raw).toBeTruthy();
       expect(() => JSON.parse(raw!)).not.toThrow();
     });

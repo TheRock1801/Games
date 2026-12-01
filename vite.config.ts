@@ -78,6 +78,7 @@ const devPortal = (): Plugin => ({
 
 export default defineConfig({
   base: './',
+  server: { port: 5174 }, // Tiny Rugby Simulator uses 5173
   plugins: [devPortal()],
   test: { testTimeout: 120000 },
 });

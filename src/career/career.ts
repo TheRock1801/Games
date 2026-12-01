@@ -6,9 +6,9 @@ import { advance, newComp, record, simFixture, standings } from './competition';
 import { populateRoster } from '../data/roster-editor';
 
 // The salary cap, in thousands: $1M. Fictional money, like everything else in the market.
-export const CAP = 1000, START_YEAR = 2026, SAVE_KEY = 'trytime.save.v1';
+export const CAP = 1000, START_YEAR = 2026, SAVE_KEY = 'tinyleague.save.v1';
 // A World Cup tournament is its own save, apart from the club career.
-export const CUP_KEY = 'trytime.cup.v1';
+export const CUP_KEY = 'tinyleague.cup.v1';
 // Credits are small numbers since 2026-12-01 (Rocky: "less credits ... easier to look at"): a match pays one
 // to four, a good player costs four to eight. Everything kept in the same proportion as before.
 export const FAC_COST = { train: [3, 5, 8], med: [2, 4, 6] };

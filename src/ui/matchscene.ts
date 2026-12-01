@@ -15,7 +15,7 @@ import { C, PITCH, button, colourDist, drawBall, drawMatchBall, drawPlayer, inRe
 const TOP = 14;
 // Set once the first real match has been played. Until then the match explains the controls; after it,
 // nothing on the pitch is explained at all (Rocky, 2026-12-01: "too many instructions and text").
-export const TUTORIAL_KEY = 'trytime.tutorial.v1';
+export const TUTORIAL_KEY = 'tinyleague.tutorial.v1';
 // The in-match hints (hint bars, "swipe forward to dive" and so on). Rocky found them unnecessary even in
 // the first match (2026-12-01), so they are off; the first match's opening card is all that is explained.
 const HINTS = false;
@@ -298,7 +298,7 @@ export class MatchScene implements Scene {
     const px = (x: number) => mx + (x + IG) / (FL + 2 * IG) * mw, py = (y: number) => my + y / FW * mh;
     g.rect(mx - 2, my - 2, mw + 4, mh + 4, C.dark, 0.85); g.rect(mx, my, mw, mh, PITCH.a);
     g.rect(mx, my, mw, 1, C.ink); g.rect(mx, my + mh - 1, mw, 1, C.ink);
-    for (const x of [0, 22, 50, 78, 100]) g.rect(px(x), my, 1, mh, C.ink, x === 50 ? 0.8 : 0.4);
+    for (const x of [0, 20, 50, 80, 100]) g.rect(px(x), my, 1, mh, C.ink, x === 50 ? 0.8 : 0.4);
     g.rect(px(k.from.x) - 1, py(k.from.y) - 1, 3, 3, m.us.c1); g.frame(px(k.from.x) - 2, py(k.from.y) - 2, 5, 5, C.ink);
     if (a) {
       for (let i = 1; i <= 8; i++) g.rect(px(k.from.x + (a.x - k.from.x) * i / 8), my + (k.from.y + (a.y - k.from.y) * i / 8) / FW * mh, 1, 1, C.gold);
@@ -510,12 +510,12 @@ export class MatchScene implements Scene {
     const ink = C.ink;
     g.rect(X(0) - 1, Tp, 3, fh, ink); g.rect(X(FL) - 1, Tp, 3, fh, ink);          // try lines
     g.rect(X(50) - 1, Tp, 3, fh, ink, 0.95);                                         // halfway
-    g.rect(X(22), Tp, 2, fh, ink, 0.85); g.rect(X(78), Tp, 2, fh, ink, 0.85);       // the 22s
-    for (const x of [5, 40, 60, 95]) for (let y = 0; y < fh; y += 9) g.rect(X(x), Tp + y, 1, 5, ink, 0.4);
-    for (const y of [5, 15, FW - 15, FW - 5]) for (const x of [5, 22, 40, 50, 60, 78, 95]) g.rect(X(x) - 5, this.Y(y), 11, 1, ink, 0.45);
+    // a rugby league field: a line every ten metres, the 20s and 40s a little stronger
+    for (const x of [10, 20, 30, 40, 60, 70, 80, 90]) g.rect(X(x), Tp, 2, fh, ink, x === 20 || x === 80 || x === 40 || x === 60 ? 0.8 : 0.5);
+    for (const y of [10, FW - 10]) for (const x of [10, 20, 30, 40, 50, 60, 70, 80, 90]) g.rect(X(x) - 4, this.Y(y), 9, 1, ink, 0.4);
     g.rect(X(-IG), Tp, (FL + 2 * IG) * sx, 2, ink, 0.95); g.rect(X(-IG), Tp + fh - 2, (FL + 2 * IG) * sx, 2, ink, 0.95);
     // big painted numbers either side of each line, near both touchlines
-    for (const [x, s] of [[22, '22'], [50, '50'], [78, '22']] as const) for (const y of [7, FW - 7]) g.pix(s, X(x) + 6, this.Y(y) - 10, ink, 4, 0, 0.8);
+    for (const [x, s] of [[10, '10'], [20, '20'], [30, '30'], [40, '40'], [50, '50'], [60, '40'], [70, '30'], [80, '20'], [90, '10']] as const) for (const y of [7, FW - 7]) g.pix(s, X(x) + 5, this.Y(y) - 10, ink, 3, 0, 0.75);
     this.drawStadium(g, Tp, fh);
   }
 
@@ -783,7 +783,7 @@ export class MatchScene implements Scene {
   // CHIP KICK | BOMB | LONG KICK, centred under the scoreboard and well inside the screen on any phone.
   // The pull decides which: short, medium, long. From a ruck it is a box kick; at the posts, a drop goal.
   private kickStrip(g: Gfx, p: AttackPlay, a: Aim) {
-    const opts: [string, boolean][] = a.drop ? [['DROP GOAL', true]] : a.kk === 'box' ? [['BOX KICK', true]]
+    const opts: [string, boolean][] = a.drop ? [['FIELD GOAL', true]] : a.kk === 'box' ? [['HIGH KICK', true]]
       : p.penKick && p.koOnly ? [['KICK FOR TOUCH', true]]
       : p.koOnly ? [['BOMB', a.kk === 'high'], ['LONG KICK', a.kk === 'long']]
       : [['CHIP KICK', a.kk === 'low'], ['BOMB', a.kk === 'high'], ['LONG KICK', a.kk === 'long']];
@@ -843,6 +843,11 @@ export class MatchScene implements Scene {
     g.label(th.name, R - 12, 3, 7, C.ink, { bold: true, align: 2 }); g.label(String(m.score[1]), R - 12 - g.tw(th.name, 7, { bold: true }) - 5, 0.5, 11, C.gold, { display: true, align: 2 });
     const mins = Math.min(80, Math.floor(m.clock / 60)), secs = Math.floor(m.clock % 60);
     g.label(`${m.half === 1 ? '1st' : '2nd'}  ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`, W / 2, 3, 7.5, C.ink, { align: 1, bold: true });
+    // Rugby league: which tackle of the set of six this is. The last one is called out, because that is when to kick.
+    if (m.play && (m.mode === 'play' || m.mode === 'ruck') && m.play.state !== 'counter' && !m.play.koOnly) {
+      const n = Math.min(6, m.tackles + 1), last = n === 6;
+      g.label(last ? 'LAST TACKLE' : `Tackle ${n}`, W / 2, TOP + 2, last ? 8 : 7, last ? C.gold : C.ink, { align: 1, bold: true, a: 0.95 });
+    }
   }
 
   // Nothing sits over the pitch in open play. Before the ball is played there is the set-play button,
@@ -941,7 +946,7 @@ export class MatchScene implements Scene {
     for (let i = 0; i < 10; i++) g.rect(px(i * 10), fy, px((i + 1) * 10) - px(i * 10) + 1, fh, i % 2 ? PITCH.b : PITCH.a);
     g.rect(px(-IG), fy, px(0) - px(-IG), fh, PITCH.goal); g.rect(px(FL), fy, px(FL + IG) - px(FL), fh, PITCH.goal);
     g.rect(px(-IG), fy, 2, fh, us.c1); g.rect(px(FL + IG) - 2, fy, 2, fh, th.c1);
-    for (const [x, a] of [[0, 1], [22, 0.6], [50, 0.8], [78, 0.6], [FL, 1]] as const) g.rect(Math.round(px(x)), fy, 1, fh, C.ink, a);
+    for (const [x, a] of [[0, 1], [20, 0.6], [40, 0.4], [50, 0.8], [60, 0.4], [80, 0.6], [FL, 1]] as const) g.rect(Math.round(px(x)), fy, 1, fh, C.ink, a);
     g.rect(fx, fy, fw, 1, C.ink, 0.8); g.rect(fx, fy + fh - 1, fw, 1, C.ink, 0.8);
     // the posts, from above
     for (const x of [0, FL]) { g.rect(Math.round(px(x)) - 1, py(MID - POST * 1.6), 3, Math.max(2, py(MID + POST * 1.6) - py(MID - POST * 1.6)), '#FBF8EE'); }

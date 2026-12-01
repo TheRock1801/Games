@@ -50,7 +50,12 @@ export function playMatch(seed: number, skill: number, a = 'BRI', b = 'MEL') {
   while (!m.done && frames++ < 400000) {
     switch (m.mode) {
       case 'banner': case 'oppsim': m.tap(); break;
-      case 'play': botPlay(m.play!, bot, skill); break;
+      case 'play': {
+        // rugby league: on the last tackle, kick it long down the middle rather than hand it over
+        const p = m.play!;
+        if (m.tackles >= 5 && p.state === 'ready' && p.atRuck) { p.release(1, bot.range(-0.25, 0.25), 0.75 + 0.2 * skill); break; }
+        botPlay(p, bot, skill); break;
+      }
       case 'lineout': {
         // a careless bot throws anywhere; a careful one avoids the jumper they are marking
         const lo = m.lo!;

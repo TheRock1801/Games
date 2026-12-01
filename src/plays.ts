@@ -8,8 +8,8 @@ import type { Store } from './engine/game';
 import type { Career } from './career/types';
 import { saveCareer } from './career/saves';
 
-export const PLAYS_KEY = 'trytime.plays.v1';
-export const PREMIUM_KEY = 'trytime.premium.v1';
+export const PLAYS_KEY = 'tinyleague.plays.v1';
+export const PREMIUM_KEY = 'tinyleague.premium.v1';
 export const MAX_PLAYS = 5;
 export const MAX_PASSES = 5;
 export const MAX_KICKS = 2;

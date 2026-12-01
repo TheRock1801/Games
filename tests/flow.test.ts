@@ -144,7 +144,7 @@ describe('set plays', () => {
     plays[2] = { ...SAMPLE_PLAY, name: 'Something else', primary: 6, ball: 1, spots: SAMPLE_PLAY.spots.map((sp, i) => ({ ...sp, recv: i === 3 ? false : undefined })) };
     putPlays(host, plays);
     // it is in the career save itself, with its fixed name, and a second career does not see it
-    const saved = JSON.parse(s.get('trytime.career.' + c.id)!);
+    const saved = JSON.parse(s.get('tinyleague.career.' + c.id)!);
     expect(saved.plays[2].name).toBe('Play 3');
     expect(saved.plays[2].primary).toBe(6); expect(saved.plays[2].ball).toBe(1); expect(saved.plays[2].spots[3].recv).toBe(false);
     expect(getPlays({ store: s, career: saved })[2]?.spots.length).toBe(9);
@@ -155,7 +155,7 @@ describe('set plays', () => {
     // outside a career they have their own key, and a damaged one reads as empty
     savePlays(s, plays);
     expect(loadPlays(s)[2]?.name).toBe('Play 3');
-    s.set('trytime.plays.v1', '{not json');
+    s.set('tinyleague.plays.v1', '{not json');
     expect(loadPlays(s).every(p => p === null)).toBe(true);
   });
   it('a dummy runner is never passed to, and the primary receiver is preferred', () => {
@@ -304,7 +304,7 @@ describe('saves and squads', () => {
     for (const t of Object.values<any>(c.teams)) t.roster = t.roster.filter((p: any) => p.pos !== 'CE');
     expect(c.teams.BRI.roster.length).toBe(10);
     c.credits = 17;
-    const mem = new Map<string, string>([['trytime.save.v1', JSON.stringify(c)]]);
+    const mem = new Map<string, string>([['tinyleague.save.v1', JSON.stringify(c)]]);
     const store: Store = { get: k => mem.get(k) ?? null, set: (k, v) => { mem.set(k, v); }, del: k => { mem.delete(k); } };
     const game = new Game(new Gfx({ fillStyle: '' as any, globalAlpha: 1, fillRect() {} }), store);
     expect(loadGame(game)).toBe(true);
@@ -414,9 +414,9 @@ describe('V9: careers, credits and the market', () => {
   const mem = () => { const m = new Map<string, string>(); return { get: (k: string) => m.get(k) ?? null, set: (k: string, v: string) => { m.set(k, v); }, del: (k: string) => { m.delete(k); } } as Store; };
   it('several careers are kept apart, an old single save is carried over, and one can be deleted', () => {
     const s = mem();
-    s.set('trytime.save.v1', JSON.stringify(newCareer(1, 'WST')));        // a save from before there were slots
+    s.set('tinyleague.save.v1', JSON.stringify(newCareer(1, 'WST')));        // a save from before there were slots
     expect(careerIds(s).length).toBe(1);
-    expect(s.get('trytime.save.v1')).toBe(null);
+    expect(s.get('tinyleague.save.v1')).toBe(null);
     const a = newCareer(2, 'BRI'), b = newCareer(3, 'NZL', 'cup');
     saveCareer(s, a); saveCareer(s, b);
     a.credits = 77; saveCareer(s, a);                                       // saving again does not make another
@@ -535,8 +535,9 @@ describe('V9: on the pitch', () => {
       // either it finds touch untouched and is our throw, or one of theirs got to it first
       if (p.end?.k === 'lineoutUs') {
         expect(p.end.pen).toBe(true); throws++;
-        for (let f = 0; f < 200 && m.mode !== 'lineout'; f++) { if (m.mode === 'banner') m.tap(); m.update(1 / 30); }
-        expect(m.mode).toBe('lineout');
+        // rugby league: a penalty that finds touch is our tap restart ten metres in, not a lineout
+        for (let f = 0; f < 200 && m.mode === 'banner'; f++) { if (m.banner.t > 0.4) m.tap(); m.update(1 / 30); }
+        expect(m.mode).toBe('play'); expect(m.play!.cfg.kind).toBe('tap');
       } else { caught++; } // theirs, or ours again, or still being played for
     }
     expect(throws).toBeGreaterThan(6);

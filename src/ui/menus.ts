@@ -143,14 +143,14 @@ export class TitleScene implements Scene {
     }
     // The title: RUGBY, huge, heavy and square with a hard shadow like a painted sign. "Tiny" and "simulator"
     // are small blocky pixel words laid over its top-left and bottom-right corners.
-    for (const dx of [-1.2, 0, 1.2]) g.label('RUGBY', W / 2 + dx + 3, 11, 66, C.dark, { align: 1, display: true });
-    for (const dx of [-1.2, 0, 1.2]) g.label('RUGBY', W / 2 + dx, 8, 66, C.gold, { align: 1, display: true });
+    for (const dx of [-1.2, 0, 1.2]) g.label('LEAGUE', W / 2 + dx + 3, 13, 58, C.dark, { align: 1, display: true });
+    for (const dx of [-1.2, 0, 1.2]) g.label('LEAGUE', W / 2 + dx, 10, 58, C.gold, { align: 1, display: true });
     const blocky = (s: string, x: number, y: number, sc: number, align: 0 | 2) => {
       for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [2, 2]]) g.pix(s, x + ox, y + oy, C.dark, sc, align);
       g.pix(s, x, y, C.ink, sc, align);
     };
-    blocky('TINY', W / 2 - 104, 7, 3, 0);
-    blocky('SIMULATOR', W / 2 + 108, 62, 3, 2);
+    blocky('TINY', W / 2 - 112, 8, 3, 0);
+    blocky('SIMULATOR', W / 2 + 116, 60, 3, 2);
     if (this.count) {
       if (button(game, g, W / 2 - 138, 136, 134, 30, 'CONTINUE CAREER', { primary: true, size: 11 })) { game.go(new CareersScene(game)); return; }
       if (button(game, g, W / 2 + 4, 136, 134, 30, 'NEW CAREER', { size: 11 })) { game.go(this.count >= MAX_CAREERS ? new CareersScene(game, true) : new CompetitionScene(game)); return; }

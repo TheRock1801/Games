@@ -7,9 +7,9 @@ import { CUP_KEY, SAVE_KEY, START_YEAR, activeComp, activeTeamId } from './caree
 import { standings } from './competition';
 import { COMP_NAMES } from '../data/teams';
 
-export const INDEX_KEY = 'trytime.careers.v2';
+export const INDEX_KEY = 'tinyleague.careers.v2';
 export const MAX_CAREERS = 6;
-const keyOf = (id: string) => `trytime.career.${id}`;
+const keyOf = (id: string) => `tinyleague.career.${id}`;
 
 function readIndex(store: Store): string[] {
   try { const a = JSON.parse(store.get(INDEX_KEY) ?? '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch { return []; }

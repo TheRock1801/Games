@@ -1,12 +1,27 @@
-# Tiny Rugby Simulator (folder: try-time) — CLAUDE.md
+# Tiny League Simulator (folder: tiny-league) — CLAUDE.md
 
-Personal project (Rocky). **Named "Tiny Rugby Simulator" (TRS)** (2026-12-02; it was briefly "The Rugby Simulator" on 2026-12-01) (was Try Time; the folder, save keys `trytime.*` keep the old name; the package is `tinyrugbysimulator.game`). A retro rugby game for phones: club careers, a World Cup, set plays. Not Harrows work: never use the Harrows git identity, repos or accounts here.
+Personal project (Rocky). **Tiny League Simulator** is Tiny Rugby Simulator (`C:/Users/rockyj/try-time`) turned into rugby league. Created overnight on 2026-12-02 from the rugby game at commit 1d1b02b, at Rocky's request ("take what we've built for tiny rugby simulator and adapt it for tiny league simulator where it's the same but rugby league"). Not Harrows work: never use the Harrows git identity, repos or accounts here.
 
-**Path:** `C:/Users/rockyj/try-time` · **Stack:** Vite + TypeScript, plain Canvas 2D, Vitest. No server, no game engine. Mobile only (landscape, two thumbs); the developer portal is the one desktop thing.
+**Path:** `C:/Users/rockyj/tiny-league` · same stack and commands as the rugby game, but the dev server is on **port 5174** (`npx vite --host`), so both games can run at once. Saves use their own keys (`tinyleague.*`), so the two never read each other's careers. Android app ID `tinyleaguesimulator.game`. GitHub: the Games repo, folder `tiny-league-simulator/` (`bash tools/push-github.sh`, which pushes to the `league-pc` branch and merges into main under that folder).
 
-**Status (2026-11-23):** playable end to end in a phone browser over office Wi-Fi. The whole game was rebuilt on 2026-11-23 from a run of written briefs Rocky pasted in (controls, V4, developer portal, set plays in two parts, V5 and two V5 addenda), then V6, V7, V8 and V9 the same day. All of V9 is built and passing its tests; none of it has been played by hand yet. Not hosted. In git since 2026-12-01 (first commit `22f37b3`, local only, no remote; repo-local identity Rocky Judd / TheRock1801 noreply). The pre-rebuild source is at `C:/Users/rockyj/try-time-backup-2026-11-23`. **Android app (Google Play) started 2026-12-01**, see the Android app section.
+**Not yet played by hand at all.** Everything below was built and tested against the bot and the PNG renderer only.
 
-Rocky playtests on his phone and sends long briefs, often while work is still landing (the dev server hot-reloads). Briefs are written elsewhere and sometimes describe things the build never had (a controlled defender, for instance: the opposition's possessions are a text ticker, there is no playable defence). Treat each brief as the target; where a later one contradicts an earlier one, the later wins.
+## What is league about it (2026-12-02)
+- **Six tackles**: `Match.tackles` counts the tackles in a set (reset by every new possession, `startPlay`); after the sixth it is a HANDOVER at the spot (`onRuck`). The top bar shows "Tackle n", and "LAST TACKLE" in orange on the sixth. The bot kicks long on the last (tests/bot.ts).
+- **Play-the-ball, not rucks**: `ruckContest` default 0 (no timing bar), `gainlineLoss` 0.005. The engine's ruck still forms and plays out (two bound each side), which is close enough at this size; a proper play-the-ball animation is a possible next step.
+- **Points**: try 4, conversion 2, penalty goal 2, **field goal 1** (allowed from inside their 40, `c.x >= 60`; labelled FIELD GOAL), golden point is a field goal.
+- **No lineouts or mauls**: ball into touch off them is our scrum 20 m in; a penalty kicked to touch, or a **40/20** (kicked from inside our 40, out inside their 20), is our tap restart 10 m in with a new set. `maulChance` 0. The lineout code is still there but unreachable (the training board's Lineout switch still exists: a known leftover).
+- **Restarts**: a missed field goal or penalty goal, or our kick going dead, is their twenty-metre restart (`restart20`: their ball from their 20). Held up over the line: a handover on their ten.
+- **Scrums** are all but uncontested: no scrum penalties; losing our own feed is rare.
+- **Field**: a line every 10 m numbered 10-50 (`drawField`); the defence box and minimaps use the 20s and 40s.
+- **Their possessions** (`oppsim.ts`) are sets of six: about 6 m a hit-up, kicks on the last (long for territory; a bomb, grubber or field goal near our line), penalties give them a new set or two points. Measured: about 0.5 points a possession from their own 20, 1.4 from 40 m out, 3 from inside our 25.
+- **Teams** (`src/data/teams.ts`): the 17 NRL clubs of 2026 (internal key `super`, top eight), twelve Super League clubs (key `urc`, top four; the real one is six), and a placeholder 16-nation World Cup in four pools of four, then quarter-finals. Release builds use invented names (`safe-names.ts`). No real players' names.
+- **Positions shown** as league names (Second row, Lock, Five-eighth); the codes underneath are unchanged.
+- **Balance** (bot, weak starting squad, no easing): league defence defaults `defSpeed` 0.75, `ruckReset` 0.7, `lineDepth` 10: the top-skill bot about 5-8, winning 11 in 40; about 9 m a tackle. Their simulated attack scores about 8-17 a match.
+- Title: TINY / LEAGUE / SIMULATOR. Theme and everything else as the rugby game.
+
+## Inherited from Tiny Rugby Simulator
+Everything below is the rugby game's own notes, kept because the engine is shared. Where it talks about rucks, lineouts, mauls, 22s, 5-point tries or the rugby teams, the league rules above win.
 
 ## Commands
 - `npx vite --host` runs the dev server so a phone on the same Wi-Fi can open it (`npm run dev -- --host` loses the flag under PowerShell).

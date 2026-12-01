@@ -12,7 +12,7 @@ export interface OppResult { lines: string[]; track: number[]; pts: number; trie
 // Where on the pitch, from our side's point of view. us / them: the two sides' names (in capitals).
 export function where(x: number, us = 'YOUR', them = 'THEIR'): string {
   const u = us === 'YOUR' ? 'YOUR' : `${us}`, t = them === 'THEIR' ? 'THEIR' : `${them}`;
-  return x < 5 ? `${u} LINE` : x < 22 ? `${u} 22` : x < 42 ? `${u} HALF` : x < 58 ? 'HALFWAY' : x < 78 ? `${t} HALF` : `${t} 22`;
+  return x < 5 ? `${u} LINE` : x < 20 ? `${u} 20` : x < 42 ? `${u} HALF` : x < 58 ? 'HALFWAY' : x < 80 ? `${t} HALF` : `${t} 20`;
 }
 
 export function simOpp(st: OppStart, o: { us?: string; name: string; att: number; def: number; kick: number; cardUs?: boolean; cardThem?: boolean }, rng: Rng): OppResult {
@@ -28,59 +28,83 @@ export function simOpp(st: OppStart, o: { us?: string; name: string; att: number
   const y = () => rng.range(6, FW - 6);
   const goalP = () => clamp(0.92 - x / 70 + (o.kick - 75) / 150, 0.15, 0.95);
 
+  // Rugby league (Tiny League Simulator): their possession is played as sets of six. Each tackle gains
+  // ground; on the last they kick (long for territory, or a bomb or grubber near our line, or a field goal
+  // when it is close and tight). Points: try 4, conversion 2, penalty goal 2, field goal 1.
   say(`${O} BALL - ${at(x)}`);
   if (st.kind === 'penalty') {
     clock += 50;
-    if (x <= 42) {
-      if (rng.chance(goalP())) { pts += 3; say('PENALTY GOAL. 3 POINTS'); return out({ k: 'kickoffThem' }); }
-      x = 52; say('PENALTY KICK MISSED');
-    } else { x -= 25; say(`${O} KICK TO TOUCH - ${at(x)}`); }
+    if (x <= 38) {
+      if (rng.chance(goalP())) { pts += 2; say('PENALTY GOAL. 2 POINTS'); return out({ k: 'kickoffThem' }); }
+      say('PENALTY KICK MISSED'); say(`${U} TWENTY-METRE RESTART`); return out({ k: 'open', x: 20, y: y() });
+    }
+    x = Math.max(8, x - 25); say(`${O} KICK FOR TOUCH - ${at(x)}. A NEW SET`);
   }
 
-  for (let step = 0; step < 12; step++) {
-    if ((x > 68 && rng.chance(0.5)) || step >= 9) {
-      const nx = clamp(x - rng.range(30, 48), 6, 62);
-      clock += 25; x = nx;
-      if (rng.chance(0.25)) { say(`${O} KICK OUT. ${U} LINEOUT`); return out({ k: 'lineout', x: nx, y: rng.chance(0.5) ? 0 : FW }); }
-      say(`${O} KICK LONG. ${U} FIELD IT`); return out({ k: 'open', x: nx, y: y() });
+  for (let set = 0; set < 4; set++) {
+    for (let tackle = 1; tackle <= 6; tackle++) {
+      clock += rng.range(24, 34);
+      if (tackle === 6) break; // the last tackle: they kick
+      // a hit-up gains ground; our goal-line defence makes the last metres much harder
+      x -= Math.max(-3, rng.norm(6 + adv / 10, 4)) / (x < 12 ? T.goalLineD : 1);
+      phases++;
+      if (x <= 0) {
+        x = 0; pts += 4; tries++;
+        const conv = rng.chance(clamp(0.68 + (o.kick - 75) / 120, 0.3, 0.95));
+        if (conv) pts += 2;
+        say(`TRY TO ${O} ON TACKLE ${tackle}`);
+        say(conv ? 'CONVERTED' : 'CONVERSION MISSED');
+        clock += 80;
+        return out({ k: 'kickoffThem' });
+      }
+      x = clamp(x, 1, 99);
+      // errors and penalties
+      const r = rng.next(), pErr = clamp(0.045 - adv / 900 + (x < 15 ? 0.02 * T.goalLineD : 0), 0.025, 0.12);
+      if (r < pErr) {
+        if (rng.chance(0.65)) { say(`KNOCK ON! ${U} SCRUM - ${at(x)}`); return out({ k: 'scrum', x: Math.max(5, x), y: y() }); }
+        say(`PENALTY TO ${U} - ${at(x)}`);
+        if (o.cardThem && rng.chance(0.05)) { card = 'them'; say(`SIN BIN! ${O} ARE DOWN TO 12`); }
+        return out({ k: 'penalty', x, y: y() });
+      }
+      if (r < pErr + 0.018) {
+        clock += 40;
+        if (o.cardUs && !card && rng.chance(x < 20 ? 0.2 : 0.04)) { card = 'us'; adv += 7; say(`SIN BIN! ${U} ARE DOWN TO 12`); }
+        if (x <= 30 && rng.chance(0.55)) {
+          if (rng.chance(goalP())) { pts += 2; say(`${U} PENALISED. ${O} KICK 2`); return out({ k: 'kickoffThem' }); }
+          say(`${O} PENALTY KICK MISSES`); say(`${U} TWENTY-METRE RESTART`); return out({ k: 'open', x: 20, y: y() });
+        }
+        x = Math.max(8, x - 20); say(`PENALTY. ${O} KICK TO TOUCH - ${at(x)}. A NEW SET`);
+        tackle = 0; // a fresh set from the tap
+        continue;
+      }
+      if (tackle === 3) say(`TACKLE 3 - ${at(x)}`);
     }
-    // our goal-line defence: the last ten metres come much harder
-    x -= Math.max(-4, rng.norm(7.2 + adv / 8, 6)) / (x < 12 ? T.goalLineD : 1);
-    clock += rng.range(22, 38); phases++;
-    if (x <= 0) {
-      x = 0; pts += 5; tries++;
-      const conv = rng.chance(clamp(0.68 + (o.kick - 75) / 120, 0.3, 0.95));
-      if (conv) pts += 2;
-      say(`TRY TO ${O} AFTER ${phases} PHASES`);
-      say(conv ? 'CONVERTED' : 'CONVERSION MISSED');
-      clock += 80;
-      return out({ k: 'kickoffThem' });
-    }
-    x = clamp(x, 1, 99);
-    const r = rng.next(), pTO = clamp(0.12 - adv / 500 + (x < 22 ? 0.04 : 0) + (x < 10 ? 0.05 * T.goalLineD : 0), 0.07, 0.4);
-    if (r < pTO) {
-      const t = rng.next();
-      if (t < 0.4) { say(`KNOCK ON! ${U} SCRUM - ${at(x)}`); return out({ k: 'scrum', x: Math.max(5, x), y: y() }); }
-      if (t < 0.7) { say(`TURNOVER! ${U} WIN THE RUCK - ${at(x)}`); return out({ k: 'ruck', x, y: y() }); }
-      say(`PENALTY TO ${U} - ${at(x)}`);
-      if (o.cardThem && rng.chance(0.06)) { card = 'them'; say(`YELLOW CARD! ${O} ARE DOWN TO 14`); }
-      return out({ k: 'penalty', x, y: y() });
-    }
-    if (r < pTO + 0.06) {
-      clock += 40;
-      if (o.cardUs && !card && rng.chance(x < 25 ? 0.28 : 0.05)) { card = 'us'; adv += 7; say(`YELLOW CARD! ${U} ARE DOWN TO 14`); }
-      if (x <= 42 && rng.chance(0.7)) {
-        if (rng.chance(goalP())) { pts += 3; say(`${U} ARE PENALISED. ${O} KICK 3`); return out({ k: 'kickoffThem' }); }
-        x = 52; say(`${O} PENALTY KICK MISSES`);
-      } else { x = Math.max(4, x - 22); say(`PENALTY. ${O} KICK TO ${at(x)}`); }
-      continue;
-    }
-    if (x < 32 && rng.chance(0.03)) {
+    // the last tackle
+    if (x <= 28 && rng.chance(0.18)) {
       clock += 20;
-      if (rng.chance(0.5)) { pts += 3; say('DROP GOAL. 3 POINTS'); return out({ k: 'kickoffThem' }); }
-      say(`DROP GOAL MISSED. ${U} RESTART`); x = 48; return out({ k: 'open', x: 48, y: y() });
+      if (rng.chance(clamp(0.6 - x / 80, 0.2, 0.6))) { pts += 1; say('FIELD GOAL. 1 POINT'); return out({ k: 'kickoffThem' }); }
+      say('FIELD GOAL MISSED'); say(`${U} TWENTY-METRE RESTART`); return out({ k: 'open', x: 20, y: y() });
     }
-    if (phases % 3 === 0) say(`${phases} PHASES - ${at(x)}`);
+    if (x <= 25) {
+      // an attacking kick: a bomb or a grubber into our in-goal
+      clock += 20;
+      const k = rng.next();
+      if (k < clamp(0.13 + adv / 300, 0.06, 0.22)) {
+        pts += 4; tries++;
+        const conv = rng.chance(clamp(0.6 + (o.kick - 75) / 120, 0.3, 0.9));
+        if (conv) pts += 2;
+        say(`${O} BOMB. TRY TO ${O}`); say(conv ? 'CONVERTED' : 'CONVERSION MISSED');
+        clock += 80;
+        return out({ k: 'kickoffThem' });
+      }
+      if (k < 0.3) { say(`${O} GRUBBER. ${U} TAKE IT IN GOAL`); say(`${U} GOAL-LINE DROP-OUT... ${O} REGATHER. A NEW SET`); x = clamp(x + 15, 12, 40); continue; }
+      say(`${O} KICK. ${U} DEFUSE IT`); return out({ k: 'open', x: rng.range(4, 10), y: y() });
+    }
+    // a long kick for territory on the last
+    const nx = clamp(x - rng.range(30, 45), 4, 60);
+    clock += 25; x = nx;
+    if (nx < 8) { say(`${O} KICK LONG. ${U} TRAPPED IN GOAL`); say(`${U} GOAL-LINE DROP-OUT. ${O} BALL`); x = 45; continue; }
+    say(`${O} KICK LONG ON THE LAST. ${U} FIELD IT`); return out({ k: 'open', x: nx, y: y() });
   }
   say(`${O} KICK IT AWAY`);
   return out({ k: 'open', x: clamp(x - 30, 6, 60), y: y() });
