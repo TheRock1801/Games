@@ -8,7 +8,7 @@ export interface TuneDef { key: string; group: string; label: string; help: stri
 
 export const TUNE_DEFS: TuneDef[] = [
   { key: 'gameSpeed', group: 'Pace', label: 'Overall game speed', help: 'Slows down or speeds up everything on the pitch at once. 1 is normal.', min: 0.5, max: 1.5, step: 0.05, def: 1, unit: 'x' },
-  { key: 'runSpeed', group: 'Pace', label: 'Player running speed', help: 'How fast every player runs. Individual speed ratings still apply on top.', min: 0.6, max: 1.5, step: 0.05, def: 1, unit: 'x' },
+  { key: 'runSpeed', group: 'Pace', label: 'Player running speed', help: 'How fast every player runs. Individual speed ratings still apply on top.', min: 0.6, max: 1.5, step: 0.05, def: 0.85, unit: 'x' }, // 0.85 since 2026-12-01: slower, so passing beats running
   { key: 'lateralSpeed', group: 'Pace', label: 'Sideways running speed', help: 'How fast the ball carrier moves up and down the field when you drag. 1 means as fast as he runs forward.', min: 0.5, max: 3.5, step: 0.05, def: 2.1, unit: 'x' },
   { key: 'attackDepth', group: 'Pace', label: 'Attacking line depth', help: 'How much deeper each supporter stands than the man inside him. Deeper gives runners more room to hit the ball at pace.', min: 0.8, max: 4, step: 0.1, def: 2.3, unit: 'm' },
   { key: 'defSpeed', group: 'Defence', label: 'Defensive closing speed', help: 'How fast defenders close on the ball carrier and how quickly the line comes up.', min: 0.5, max: 1.4, step: 0.05, def: 1, unit: 'x' },

@@ -296,6 +296,12 @@ export class AttackPlay {
     return { x: Math.max(-IG + 0.5, c.x - (2.2 + T.attackDepth * (1 + 0.15 * Math.min(n, 2))) * quick - back), y: clamp(c.y + away * gap, 1.2, FW - 1.2) };
   }
 
+  // Where line defender n of k belongs across the field: an even spread, pulled 15% towards the ball.
+  private laneY(n: number, k: number, ballY: number) {
+    const even = 3 + (FW - 6) * n / Math.max(1, k - 1);
+    return clamp(even + (ballY - even) * 0.15, 2, FW - 2);
+  }
+
   // The fullback runs out the back of the line unless he has the ball.
   private outBack(i: number) { return i !== this.carrier && this.att[i].pos === 'FB'; }
 
@@ -305,9 +311,12 @@ export class AttackPlay {
     const out = new Map<number, { x: number; y: number }>();
     const liners = this.def.map((d, i) => ({ d, i })).filter(o => !o.d.sweeper && !o.d.bound && o.d.stun < 1e8).sort((p, q) => (p.d.y - q.d.y) || (p.i - q.i));
     const lx = Math.min(at.x + line, Math.max(FL - 0.5, at.x + 2));
+    // Spread from touchline to touchline, leaning only a little towards the ruck, so the wide channels are
+    // covered after a tackle and there is no easy run off the ruck to the wing (Rocky, 2026-12-01: they used to
+    // bunch in the middle).
     liners.forEach((o, n) => {
-      const edgeIn = n === 0 ? 1.8 : n === liners.length - 1 ? -1.8 : 0;
-      out.set(o.i, { x: Math.min(lx + (edgeIn ? WING_DEPTH : 0), FL + 3), y: clamp(at.y + (n - (liners.length - 1) / 2) * T.lineSpacing + (MID - at.y) * 0.45 + edgeIn, 2, FW - 2) });
+      const edge = n === 0 || n === liners.length - 1;
+      out.set(o.i, { x: Math.min(lx + (edge ? WING_DEPTH : 0), FL + 3), y: this.laneY(n, liners.length, at.y) });
     });
     if (guard > 0) {
       const g = liners.map(o => ({ i: o.i, y: out.get(o.i)!.y })).sort((p, q) => Math.abs(p.y - at.y) - Math.abs(q.y - at.y)).slice(0, 2).sort((p, q) => p.y - q.y);
@@ -1160,7 +1169,9 @@ export class AttackPlay {
     const bite = this.playName !== '' && this.time - this.goT < 5;
     liners.forEach((o, n) => {
       const m = marks[Math.round(n * (marks.length - 1) / Math.max(1, liners.length - 1))];
-      markY.set(o.i, m ? m.y : o.d.y);
+      // he follows his man across, but not more than 7 m out of his own lane: the line keeps its width
+      const lane = this.laneY(n, liners.length, tgt.y);
+      markY.set(o.i, clamp(m ? m.y : o.d.y, lane - 7, lane + 7));
       if (m) markMan.set(o.i, m);
     });
 

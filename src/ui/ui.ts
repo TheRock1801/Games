@@ -62,11 +62,16 @@ const RUN_ARMS: Record<string, string[]> = {
   B: ['..jjjjjjjj..', 'ssjjkkkkjjj.', '..jjjjjjjjs.', '...jjjjjj..s', '...JJJJJJ...'],
   N: ['..jjjjjjjj..', '.jjjkkkkjjj.', '.sjjjjjjjjs.', '..sjjjjjjs..', '...JJJJJJ...'],
 };
+// Legs two pixels thick, the far leg a shade darker (P S W B), so it can be seen passing the near one.
+// Six frames: near leg forward (strike), near leg planted with the far one coming through behind, the far
+// leg swinging past (the legs cross), then the same with the legs swapped.
 const RUN_LEGS: Record<string, string[]> = {
-  // a stride that stays under the body: feet no more than seven pixels apart
-  contact: ['...pppppp...', '...pp..pp...', '...s....s...', '..ww....ww..', '..w......w..', '.bb......bb.'],
-  recoil: ['...pppppp...', '...ppp.pp...', '..ss...s....', '.ww....ww...', '.b.....ww...', '.......bb...'],
-  passing: ['...pppppp...', '....pppp....', '....s.ss....', '....w..ww...', '....w..bb...', '...bbb......'],
+  strikeN: ['...pppppp...', '..PPP..ppp..', '..SS....ss..', '.WW......ww.', '.WW......ww.', 'BB.......bbb'],
+  plantN: ['...pppppp...', '...PPpppp...', '..SS..ss....', 'WW....ww....', 'WW....ww....', 'B.....bbb...'],
+  crossF: ['...pppppp...', '....pppPP...', '....ss.SS...', '....ww..WW..', '....ww..WWB.', '...bbb......'],
+  strikeF: ['...pppppp...', '..ppp..PPP..', '..ss....SS..', '.ww......WW.', '.ww......WW.', 'bb.......BBB'],
+  plantF: ['...pppppp...', '...ppPPPP...', '..ss..SS....', 'ww....WW....', 'ww....WW....', 'b.....BBB...'],
+  crossN: ['...pppppp...', '....PPPpp...', '....SS.ss...', '....WW..ww..', '....WW..wwb.', '...BBB......'],
 };
 // leaning into the run: the head a pixel ahead of the hips
 const HEAD_LEAN = HEAD.map(r => '.' + r.slice(0, -1));
@@ -110,7 +115,8 @@ const body = (t: string, l: string) => compile([...HEAD, ...TORSO[t], ...LEGS[l]
 const stride = (arms: string, legs: string) => compile([...HEAD_LEAN, ...RUN_ARMS[arms], ...RUN_LEGS[legs]]);
 // eight frames, two strides: the arms swap over from one stride to the next
 // six frames, two strides: the arms swap over from one stride to the next
-const RUN = [stride('A', 'contact'), stride('A', 'recoil'), stride('N', 'passing'), stride('B', 'contact'), stride('B', 'recoil'), stride('N', 'passing')];
+// the near arm swings against the near leg
+const RUN = [stride('B', 'strikeN'), stride('B', 'plantN'), stride('N', 'crossF'), stride('A', 'strikeF'), stride('A', 'plantF'), stride('N', 'crossN')];
 // a slight rise as he drives through; no dip (a one-pixel dip read as a judder)
 const RUN_BOB = [0, 0, -1, 0, 0, -1];
 const SPR: Record<string, Spr> = {
@@ -142,6 +148,7 @@ export function drawPlayer(g: Gfx, fx: number, fy: number, kit: Kit, skin: numbe
   const shorts = colourDist(kit.c2, kit.c1) > 90 ? kit.c2 : lum(kit.c1) > 0.5 ? '#22252b' : '#f4f1de';
   const pal: Record<string, string> = {
     h: HAIR[skin & 3], s: sk, e: '#1a1a1a', j: kit.c1, J: shade(kit.c1), k: kit.c2, p: shorts, w: kit.c1, b: '#16181c',
+    P: shade(shorts, 0.78), S: shade(sk, 0.78), W: shade(kit.c1, 0.72), B: '#0b0c0f', // the far leg, in shadow
   };
   g.rect(Math.round(fx) - (flat ? 7 : 4) * k, Math.round(fy) + (flat ? 0 : 1) * k, (flat ? 14 : 8) * k, 2 * k, '#000', 0.22);
   const pat = kit.pat ?? 0, hoop: Record<string, string> = { j: kit.c2, J: shade(kit.c2) };

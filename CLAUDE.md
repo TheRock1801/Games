@@ -65,6 +65,12 @@ Rocky said a rebrand and several match changes "never saved from last time". No 
 - **Run cycle redone again** (Rocky: "legs too far apart and running looks really bad"): six frames, feet never more than seven pixels apart, a one-pixel rise on the passing frame and no dip.
 - Balance after this (bot, weak squad, no easing): top skill about 5-8, 0.6 tries a match. Rocky said it felt easier to score before this brief; the bot finds it harder now.
 
+## 2026-12-01, fourth brief
+- **Their line covers the width** (`laneY` in attack.ts): after a ruck the line men spread evenly touchline to touchline, pulled only 15% towards the ball (they used to centre on the ruck and bunch, leaving the wing open). In open play each man follows his man but never more than 7 m out of his own lane.
+- **Everyone runs 15% slower** (`runSpeed` default 0.85, was 1); pass speed is unchanged, so moving the ball beats running it. Rocky asked whether this would be better; it was done as a first try, one dial to undo.
+- **Legs redone a third time** (Rocky: very skinny, no crossover, a crab walk): two pixels thick, the far leg drawn a shade darker (palette keys P S W B), and a six-frame cycle in which the legs swing past each other (`strikeN plantN crossF strikeF plantF crossN`), the near arm against the near leg.
+- Balance after this (bot, weak squad, no easing): top skill about 2-10, 0.3 tries a match. The bot mostly runs, so a passing player should do better, but this is the hardest it has been; the dials if it is too hard: `runSpeed` back up, `wingSpeed`, `tireLoss`, `ruckReset`, `tackleSuccess`.
+
 ## Design rules
 - Shapes and sprites are `Gfx.rect` on a 320x180 logical screen. Text is real type via `Gfx.label` (canvas `fillText`); the 3x5 pixel font (`Gfx.pix`) is only for numbers painted on the pitch. In a bare test harness with no `fillText`, labels fall back to the pixel font.
 - Fonts ship in `public/fonts` (Alfa Slab One, Inter, Chakra Petch; all open licence, licences alongside).
