@@ -1,0 +1,11 @@
+{
+  "appId": "tinyleaguesimulator.game",
+  "appName": "Tiny League Simulator",
+  "webDir": "dist",
+  "backgroundColor": "#0f1923",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

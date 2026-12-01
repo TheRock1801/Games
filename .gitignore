@@ -1,0 +1,9 @@
+node_modules
+dist
+.DS_Store
+ios
+
+# Play Store upload key: never commit it, back it up somewhere safe instead
+*.jks
+*.keystore
+keystore.properties
