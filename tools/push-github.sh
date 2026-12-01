@@ -1,29 +1,31 @@
 #!/usr/bin/env bash
-# Saves this project to GitHub: github.com/TheRock1801/games, folder tiny-rugby-simulator/.
+# Saves this project to GitHub: github.com/TheRock1801/Games, folder tiny-rugby-simulator/.
 #   bash tools/push-github.sh        (commit your work first)
-# 1. Pushes this repo's current branch to the `pc` branch of the games repo (this PC's own history).
-# 2. Merges that into the games repo's `main` under tiny-rugby-simulator/ (a subtree merge; where the
-#    two disagree, this version wins) and pushes main.
+# 1. Pushes this repo's current branch to the `pc` branch of the Games repo (this PC's own history).
+# 2. Makes the Games repo's main branch hold exactly this commit's files in tiny-rugby-simulator/ (the other game's
+#    folder and the README are left alone) and pushes main.
+# (Rewritten 2026-12-02: the first version used a subtree merge, which put a brand-new folder's files at the
+# top of the repo instead of in the folder.)
 # Uses the TheRock1801 login git already has saved. Never the Harrows identity.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO=https://github.com/TheRock1801/Games.git
 PREFIX=tiny-rugby-simulator
-WORK="${TMPDIR:-${TEMP:-/tmp}}/trs-games-sync"
+BRANCH=pc
+WORK="${TMPDIR:-${TEMP:-/tmp}}/trs-games-sync2"
 
 if [ -n "$(git status --porcelain)" ]; then echo "Commit your changes first."; exit 1; fi
-git push "$REPO" HEAD:refs/heads/pc --force-with-lease=pc 2>/dev/null || git push "$REPO" HEAD:refs/heads/pc
+git push -q "$REPO" "HEAD:refs/heads/$BRANCH" --force
 
 if [ -d "$WORK/.git" ]; then git -C "$WORK" fetch -q origin; git -C "$WORK" checkout -q main; git -C "$WORK" reset -q --hard origin/main
 else rm -rf "$WORK"; git clone -q "$REPO" "$WORK"; fi
 cd "$WORK"
 git config user.name "Rocky Judd"; git config user.email "TheRock1801@users.noreply.github.com"
-git fetch -q origin pc
-git merge -q -s recursive -X subtree="$PREFIX" -X theirs --allow-unrelated-histories --no-edit -m "Update $PREFIX from the PC" FETCH_HEAD
-# the folder should hold exactly this version: drop files only the other side had
-KEEP="$WORK/.trs-keep"; git ls-tree -r --name-only FETCH_HEAD | sed "s#^#$PREFIX/#" | sort > "$KEEP"
-git ls-files "$PREFIX" | sort | comm -23 - "$KEEP" | while read -r f; do git rm -q "$f"; done
-rm -f "$KEEP"
-if ! git diff --cached --quiet; then git commit -q -m "Remove files no longer in $PREFIX"; fi
-git push -q origin main
+git fetch -q origin "$BRANCH"
+git rm -r -q --cached --ignore-unmatch "$PREFIX"
+git read-tree --prefix="$PREFIX/" FETCH_HEAD
+if git diff --cached --quiet; then echo "GitHub already has this version."; exit 0; fi
+git commit -q -m "Update $PREFIX from the PC ($(git rev-parse --short FETCH_HEAD))"
+git push -q origin HEAD:main
+git reset -q --hard HEAD
 echo "Saved to GitHub: $REPO (main, $PREFIX/)"
