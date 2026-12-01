@@ -15,8 +15,8 @@ function scene(id: string) {
   g.resize(1560, 720);
   const game = new Game(g, store);
   game.go(new TitleScene(game));
-  const c = newCareer(5, 'AKL'), sc = SCENARIOS.find(s => s.id === id)!;
-  const s = new MatchScene(game, sideFromTeam(c.teams.AKL), sideFromTeam(c.teams.SYD), false, 11, () => {}, { title: 't', start: m => sc.start(m), onExit: () => {} });
+  const c = newCareer(5, 'BRI'), sc = SCENARIOS.find(s => s.id === id)!;
+  const s = new MatchScene(game, sideFromTeam(c.teams.BRI), sideFromTeam(c.teams.MEL), false, 11, () => {}, { title: 't', start: m => sc.start(m), onExit: () => {} });
   game.go(s);
   game.frame(1 / 60);
   return { game, s, m: s.m, p: s.m.play! };

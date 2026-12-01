@@ -25,8 +25,8 @@ describe('match', () => {
   }
   it('a weaker side concedes more than a stronger one', () => {
     let weak = 0, strong = 0;
-    for (let s = 1; s <= 25; s++) { weak += playMatch(s, 0.6, 'API', 'CHC').m.score[1]; strong += playMatch(s, 0.6, 'CHC', 'API').m.score[1]; }
-    console.log(`points conceded: API v CHC ${(weak / 25).toFixed(1)}, CHC v API ${(strong / 25).toFixed(1)}`);
+    for (let s = 1; s <= 25; s++) { weak += playMatch(s, 0.6, 'WST', 'PEN').m.score[1]; strong += playMatch(s, 0.6, 'PEN', 'WST').m.score[1]; }
+    console.log(`points conceded: API v PEN ${(weak / 25).toFixed(1)}, PEN v API ${(strong / 25).toFixed(1)}`);
     expect(weak).toBeGreaterThan(strong);
   });
 });
@@ -55,7 +55,7 @@ describe('mini-games', () => {
 
 describe('place kicks', () => {
   const match = (seed: number, wind = { x: 0, y: 0 }) => {
-    const c = newCareer(3, 'AKL'), m = new Match(sideFromTeam(c.teams.AKL), sideFromTeam(c.teams.SYD), new Rng(seed));
+    const c = newCareer(3, 'BRI'), m = new Match(sideFromTeam(c.teams.BRI), sideFromTeam(c.teams.MEL), new Rng(seed));
     m.wind = wind;
     return m;
   };

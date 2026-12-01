@@ -14,10 +14,10 @@ import { CareersScene, EarnScene, MyCareerScene, saveGame } from './ui/menus';
 import { MatchScene, TUTORIAL_KEY } from './ui/matchscene';
 
 export function demo(game: Game, name: string): boolean {
-  const c = newCareer(2026, 'AKL');
+  const c = newCareer(2026, 'BRI');
   game.career = c;
   // the first-match help only shows on the intro demo
-  if (name === 'intro') { game.go(new MatchScene(game, sideFromTeam(c.teams.AKL), sideFromTeam(c.teams.SYD), false, 11, () => {})); return true; }
+  if (name === 'intro') { game.go(new MatchScene(game, sideFromTeam(c.teams.BRI), sideFromTeam(c.teams.MEL), false, 11, () => {})); return true; }
   game.store.set(TUTORIAL_KEY, '1');
   const hub = (): Scene => new MatchCentreScene(game);
   const simTo = (stage: string) => {
@@ -28,10 +28,10 @@ export function demo(game: Game, name: string): boolean {
   };
   switch (name) {
     case 'compete': game.go(new CompetitionScene(game)); return true;
-    case 'lineouttop': { const sc2 = new MatchScene(game, sideFromTeam(c.teams.AKL), sideFromTeam(c.teams.SYD), false, 5, () => {}, { title: 'Lineout', start: mm => mm.startLineout(55, 0), onExit: () => {} }); game.go(sc2); return true; }
+    case 'lineouttop': { const sc2 = new MatchScene(game, sideFromTeam(c.teams.BRI), sideFromTeam(c.teams.MEL), false, 5, () => {}, { title: 'Lineout', start: mm => mm.startLineout(55, 0), onExit: () => {} }); game.go(sc2); return true; }
     case 'goalkick': case 'goalaim': case 'goalfly': {
       // a conversion from out wide: waiting, being aimed with their man charging, and in the air
-      const sc3 = new MatchScene(game, sideFromTeam(c.teams.AKL), sideFromTeam(c.teams.SYD), false, 5, () => {});
+      const sc3 = new MatchScene(game, sideFromTeam(c.teams.BRI), sideFromTeam(c.teams.MEL), false, 5, () => {});
       sc3.m.startGoalKick('conv', 79, MID + 9); sc3.snapCam(); game.go(sc3);
       if (name !== 'goalkick') { game.push({ t: 'down', id: 9, x: 250, y: 100 }); game.push({ t: 'move', id: 9, x: 214, y: 109 }); for (let i = 0; i < 28; i++) game.frame(1 / 30); }
       if (name === 'goalfly') { game.push({ t: 'up', id: 9, x: 214, y: 109 }); for (let i = 0; i < 26; i++) game.frame(1 / 30); }
@@ -39,15 +39,15 @@ export function demo(game: Game, name: string): boolean {
     }
     case 'lochoice': {
       c.plays = [null, { name: 'Play 2', side: 'attack', from: 'lineout', spots: [{ x: -9, y: 1 }, { x: -4, y: 5 }, { x: -6, y: 10 }, { x: -8, y: 15 }, { x: -10, y: 21 }], passes: [{ t: 0.3, to: 1 }] }, null, null, null];
-      const sc4 = new MatchScene(game, sideFromTeam(c.teams.AKL), sideFromTeam(c.teams.SYD), false, 5, () => {});
+      const sc4 = new MatchScene(game, sideFromTeam(c.teams.BRI), sideFromTeam(c.teams.MEL), false, 5, () => {});
       sc4.m.startLineout(55, 0); sc4.snapCam(); game.go(sc4); return true;
     }
     case 'select': game.go(new TeamSelectScene(game, 'urc')); return true;
     case 'nations': game.go(new TeamSelectScene(game, 'world')); return true;
     case 'cup': { const k = newCareer(2027, 'FIJ', 'cup'); game.career = k; for (let i = 0; i < 4; i++) { if (userFixture(k)) finishRound(k); else proceed(k); } game.go(new TableScene(game)); return true; }
     case 'hub': case 'matchcentre': finishRound(c); finishRound(c); while (!userFixture(c)) proceed(c); c.lastEarn = null; game.go(hub()); return true;
-    case 'squad': c.teams.AKL.roster[3].inj = 2; c.teams.AKL.roster[6].cond = 55; game.go(new SquadScene(game)); return true;
-    case 'player': c.credits = 4; game.go(new PlayerScene(game, 'AKL', 6)); return true;
+    case 'squad': c.teams.BRI.roster[3].inj = 2; c.teams.BRI.roster[6].cond = 55; game.go(new SquadScene(game)); return true;
+    case 'player': c.credits = 4; game.go(new PlayerScene(game, 'BRI', 6)); return true;
     case 'table': for (let i = 0; i < 5; i++) finishRound(c); game.go(new TableScene(game)); return true;
     case 'fixtures': for (let i = 0; i < 5; i++) finishRound(c); game.go(new FixturesScene(game)); return true;
     case 'market': c.credits = 32; game.go(new MarketScene(game)); return true;
@@ -79,7 +79,7 @@ export function demo(game: Game, name: string): boolean {
   // scrumroll = the ball being rolled in; scrumrun = the halfback running round behind his pack
   const scrumAt = name === 'scrumroll' ? 0.72 : name === 'scrumrun' ? 1.15 : 0;
   let kicked: unknown = null;
-  const scene = new MatchScene(game, sideFromTeam(c.teams.AKL), sideFromTeam(c.teams.SYD), false, 11, () => game.go(hub()));
+  const scene = new MatchScene(game, sideFromTeam(c.teams.BRI), sideFromTeam(c.teams.MEL), false, 11, () => game.go(hub()));
   const m = scene.m;
   let live = 0, stepped = 0;
   for (let i = 0; i < 300000; i++) {

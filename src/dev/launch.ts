@@ -20,8 +20,8 @@ const DEFAULT_DEFENCE: Formation = {
 };
 
 export function launch(game: Game, q: URLSearchParams) {
-  const c = newCareer(2026, 'AKL');
-  const us = sideFromTeam(c.teams.AKL), them = sideFromTeam(c.teams[q.get('opp') && c.teams[q.get('opp')!] ? q.get('opp')! : 'SYD']);
+  const c = newCareer(2026, 'BRI');
+  const us = sideFromTeam(c.teams.BRI), them = sideFromTeam(c.teams[q.get('opp') && c.teams[q.get('opp')!] ? q.get('opp')! : 'MEL']);
   const seed = (Date.now() & 0xffff) + 3;
   const home = () => game.go(new TitleScene(game));
   const sc = SCENARIOS.find(s => s.id === q.get('scenario'));
@@ -30,7 +30,7 @@ export function launch(game: Game, q: URLSearchParams) {
   if (screen === 'international') {
     // the character studio's preview: a test match with the chosen World Cup country
     const id = q.get('team') ?? 'NZL', country = NATION_IDS.includes(id) ? id : 'NZL';
-    const wc = newCareer(2026, country, 'cup'), rival = country === 'RSA' ? 'NZL' : 'RSA';
+    const wc = newCareer(2026, country, 'cup'), rival = country === 'AUS' ? 'NZL' : 'AUS';
     game.go(new MatchScene(game, sideFromTeam(wc.teams[country]), sideFromTeam(wc.teams[rival]), false, seed, home));
   } else if (screen === 'match') game.go(new MatchScene(game, us, them, false, seed, home));
   else if (screen === 'plays') game.go(new TrainingScene(game, () => new TitleScene(game)));

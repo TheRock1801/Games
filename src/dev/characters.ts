@@ -36,7 +36,7 @@ export function buildCharacters(getStore: () => DevStore, save: () => void, prev
   select.value = teamId;
   select.addEventListener('change', () => { teamId = select.value; slot = 0; buildCharacters(getStore, save, preview); });
 
-  const roster = newCareer(2026, 'AKL').teams[teamId].roster;
+  const roster = newCareer(2026, 'BRI').teams[teamId].roster;
   const team = TEAMS.find(t => t.id === teamId)!;
   const list = root.querySelector<HTMLElement>('#char-list')!;
   roster.forEach((p, i) => {

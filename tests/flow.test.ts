@@ -18,7 +18,7 @@ import { Game, type Store } from '../src/engine/game';
 import { Gfx } from '../src/engine/gfx';
 import { botPlay } from './bot';
 
-const sides = () => { const c = newCareer(7, 'AKL'); return { us: sideFromTeam(c.teams.AKL), them: sideFromTeam(c.teams.SYD) }; };
+const sides = () => { const c = newCareer(7, 'BRI'); return { us: sideFromTeam(c.teams.BRI), them: sideFromTeam(c.teams.MEL) }; };
 afterEach(() => applyTuning(null));
 
 describe('continuous play', () => {
@@ -136,7 +136,7 @@ describe('set plays', () => {
   });
   it('five fixed plays, Play 1 to Play 5, kept with the career the moment they change', () => {
     const s = mem();
-    const c = newCareer(3, 'AKL'), host = { store: s, career: c };
+    const c = newCareer(3, 'BRI'), host = { store: s, career: c };
     const plays = getPlays(host);
     expect(plays.length).toBe(5);
     expect(plays[0]?.name).toBe('Play 1');                       // the sample sits in Play 1
@@ -148,7 +148,7 @@ describe('set plays', () => {
     expect(saved.plays[2].name).toBe('Play 3');
     expect(saved.plays[2].primary).toBe(6); expect(saved.plays[2].ball).toBe(1); expect(saved.plays[2].spots[3].recv).toBe(false);
     expect(getPlays({ store: s, career: saved })[2]?.spots.length).toBe(9);
-    expect(getPlays({ store: s, career: newCareer(4, 'AKL') })[2]).toBe(null);
+    expect(getPlays({ store: s, career: newCareer(4, 'BRI') })[2]).toBe(null);
     // changing one slot leaves the others alone
     expect(JSON.stringify(getPlays(host)[0])).toBe(JSON.stringify(plays[0]));
     expect(bookOf(host).map(p => p.name)).toEqual(import.meta.env?.DEV ? ['Play 1', 'Play 3'] : ['Play 1']);
@@ -240,8 +240,8 @@ describe('V8', () => {
     expect(dropped).toBeLessThanOrEqual(3);
   });
   it('wingers are plainly quicker than forwards, and the opposition eases off for a new coach', () => {
-    const c = newCareer(7, 'AKL');
-    const hard = sideFromTeam(c.teams.SYD, 60, 0), soft = sideFromTeam(c.teams.SYD, 60, 1);
+    const c = newCareer(7, 'BRI');
+    const hard = sideFromTeam(c.teams.MEL, 60, 0), soft = sideFromTeam(c.teams.MEL, 60, 1);
     const spd = (pos: string) => hard.runners.filter(r => r.pos === pos).reduce((a, r) => a + r.spd, 0) / Math.max(1, hard.runners.filter(r => r.pos === pos).length);
     expect(spd('WG')).toBeGreaterThan(spd('PR') + 8);
     expect(soft.tacklers[0].tkl).toBeLessThan(hard.tacklers[0].tkl * 0.9);
@@ -300,9 +300,9 @@ describe('V8', () => {
 
 describe('saves and squads', () => {
   it('a save from the 10-player days gets its two centres back and loses nothing else', () => {
-    const c = newCareer(9, 'AKL') as any;
+    const c = newCareer(9, 'BRI') as any;
     for (const t of Object.values<any>(c.teams)) t.roster = t.roster.filter((p: any) => p.pos !== 'CE');
-    expect(c.teams.AKL.roster.length).toBe(10);
+    expect(c.teams.BRI.roster.length).toBe(10);
     c.credits = 17;
     const mem = new Map<string, string>([['trytime.save.v1', JSON.stringify(c)]]);
     const store: Store = { get: k => mem.get(k) ?? null, set: (k, v) => { mem.set(k, v); }, del: k => { mem.delete(k); } };
@@ -310,23 +310,23 @@ describe('saves and squads', () => {
     expect(loadGame(game)).toBe(true);
     for (const t of Object.values(game.career!.teams)) { expect(t.roster.length).toBe(12); expect(t.roster.filter(p => p.pos === 'CE').length).toBe(2); }
     expect(game.career!.credits).toBe(17);
-    expect(sideFromTeam(game.career!.teams.AKL).runners.length).toBe(10);
+    expect(sideFromTeam(game.career!.teams.BRI).runners.length).toBe(10);
   });
 
   it('a new career starts with one featured player in a generic squad, under the cap', () => {
     for (let seed = 1; seed <= 12; seed++) {
-      const c = newCareer(seed, 'CHC'), t = c.teams.CHC, stars = t.roster.filter(p => p.star);
+      const c = newCareer(seed, 'PEN'), t = c.teams.PEN, stars = t.roster.filter(p => p.star);
       expect(stars.length).toBe(1);
       expect(['FB', 'WG', 'FH']).toContain(stars[0].pos);
       const rest = t.roster.filter(p => !p.star).map(ovr);
       expect(ovr(stars[0])).toBeGreaterThan(Math.max(...rest) + 4);     // clearly the best man in the side
       expect(capUsed(t)).toBeLessThan(CAP * 0.85);                      // with room to recruit
-      expect(c.teams.AKL.roster.some(p => p.star)).toBe(false);         // other clubs have ordinary full squads
+      expect(c.teams.BRI.roster.some(p => p.star)).toBe(false);         // other clubs have ordinary full squads
     }
   });
 
   it('the market: signing costs credits, respects the cap, and swaps the old player out', () => {
-    const c = newCareer(4, 'CHC'), t = c.teams.CHC;
+    const c = newCareer(4, 'PEN'), t = c.teams.PEN;
     const target = [...c.market].sort((a, b) => ovr(b) - ovr(a)).find(p => slotFor(c, p) >= 0 && capUsed(t) - t.roster[slotFor(c, p)].salary + p.salary <= CAP)!;
     const slot = slotFor(c, target), old = t.roster[slot], fee = signFee(target);
     c.credits = fee - 1;
@@ -414,10 +414,10 @@ describe('V9: careers, credits and the market', () => {
   const mem = () => { const m = new Map<string, string>(); return { get: (k: string) => m.get(k) ?? null, set: (k: string, v: string) => { m.set(k, v); }, del: (k: string) => { m.delete(k); } } as Store; };
   it('several careers are kept apart, an old single save is carried over, and one can be deleted', () => {
     const s = mem();
-    s.set('trytime.save.v1', JSON.stringify(newCareer(1, 'DUN')));        // a save from before there were slots
+    s.set('trytime.save.v1', JSON.stringify(newCareer(1, 'WST')));        // a save from before there were slots
     expect(careerIds(s).length).toBe(1);
     expect(s.get('trytime.save.v1')).toBe(null);
-    const a = newCareer(2, 'AKL'), b = newCareer(3, 'NZL', 'cup');
+    const a = newCareer(2, 'BRI'), b = newCareer(3, 'NZL', 'cup');
     saveCareer(s, a); saveCareer(s, b);
     a.credits = 77; saveCareer(s, a);                                       // saving again does not make another
     const ids = careerIds(s);
@@ -432,7 +432,7 @@ describe('V9: careers, credits and the market', () => {
   });
   it('every match pays credits: more for playing it, more again for winning, something even for losing', () => {
     const run = (res?: { us: number; them: number }) => {
-      const c = newCareer(5, 'AKL'), before = c.credits;
+      const c = newCareer(5, 'BRI'), before = c.credits;
       expect(userFixture(c)).toBeTruthy();
       finishRound(c, res ? { us: res.us, them: res.them, ust: 1, themt: 1 } : undefined);
       return { c, got: c.credits - before };
@@ -446,7 +446,7 @@ describe('V9: careers, credits and the market', () => {
     expect(userFixture(won.c)).not.toBe(null);                              // and a fixture can only be finished once: the next one is a new game
   });
   it('the market is ten players, one for each position; a refresh costs three credits and brings ten new ones', () => {
-    const c = newCareer(6, 'AKL');
+    const c = newCareer(6, 'BRI');
     expect(c.market.length).toBe(MARKET_SIZE);
     expect(new Set(c.market.map(p => p.pos)).size).toBe(10);
     expect(Math.max(...c.market.map(p => ovr(p)))).toBeLessThan(89);       // nobody elite in a first season
@@ -463,7 +463,7 @@ describe('V9: careers, credits and the market', () => {
     expect(c.market.some(p => old.includes(p.id))).toBe(false);
   });
   it('recruiting takes the credits and changes the cap', () => {
-    const c = newCareer(6, 'AKL'), t = c.teams.AKL;
+    const c = newCareer(6, 'BRI'), t = c.teams.BRI;
     const p = [...c.market].sort((a, b) => ovr(a) - ovr(b))[0], slot = slotFor(c, p), fee = signFee(p), was = capUsed(t), out = t.roster[slot];
     c.credits = fee - 1; expect(sign(c, slot, p)).toBe(false);
     c.credits = fee + 4; expect(sign(c, slot, p)).toBe(true);
@@ -472,11 +472,11 @@ describe('V9: careers, credits and the market', () => {
     expect(c.market).toContain(out);
   });
   it('home and away jerseys differ, and the two sides in a match can be told apart', () => {
-    const c = newCareer(6, 'AKL');
+    const c = newCareer(6, 'BRI');
     for (const t of Object.values(c.teams)) expect(colourDist(kitOf(t).c1, kitOf(t, true).c1)).toBeGreaterThan(60);
     // two sides in near enough the same blue: one of them changes
-    const k = matchKits(c.teams.AKL, false, c.teams.PER);
-    expect(colourDist(k.us.c1, k.them.c1)).toBeGreaterThan(colourDist(c.teams.AKL.c1, c.teams.PER.c1));
+    const k = matchKits(c.teams.CAN, false, c.teams.NEW);
+    expect(colourDist(k.us.c1, k.them.c1)).toBeGreaterThan(colourDist(c.teams.CAN.c1, c.teams.NEW.c1));
   });
 });
 

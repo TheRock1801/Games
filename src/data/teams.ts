@@ -1,12 +1,13 @@
-// Every team in the game. This file is the one place names, colours and strengths live, so they can
-// be swapped before release.
+// Every team in Tiny League Simulator. This file is the one place names, colours and strengths live, so
+// they can be swapped before release.
 //
-// The names here are real-world team and competition names used as development placeholders. They are
-// trademarks of their owners: before the game is sold they need a licence or need replacing with
-// original names. No logos or official artwork are used anywhere; kits are two flat colours.
+// The names here are real rugby league club and competition names used as development placeholders, as
+// in Tiny Rugby Simulator. They are trademarks of their owners: a release build swaps them for the original
+// names in safe-names.ts. No logos or official artwork are used anywhere; kits are two flat colours.
 //
 // `base` is overall strength. `names` picks the pool player names are generated from.
-// `league` is the club competition a team plays in; nations have none.
+// `league` is the club competition a team plays in ('super' = the NRL, 'urc' = Super League: the internal
+// keys were kept from the rugby game so the career code is shared). Nations have none.
 import { SAFE_CLUB_NAMES, SAFE_COMP_NAMES, SAFE_NAMES } from './safe-names';
 
 export interface TeamDef {
@@ -14,63 +15,58 @@ export interface TeamDef {
   c1: string; c2: string; names: string; league?: 'super' | 'urc'; six?: boolean;
 }
 
-export const COMP_NAMES = { super: 'Super Rugby Pacific', urc: 'United Rugby Championship', world: 'Rugby World Cup' };
+export const COMP_NAMES = { super: 'NRL', urc: 'Super League', world: 'Rugby League World Cup' };
 
 export const TEAMS: TeamDef[] = [
-  // Super Rugby Pacific, the 11 teams of 2026
-  { id: 'AKL', name: 'Blues', kind: 'club', league: 'super', base: 83, c1: '#2b59c3', c2: '#f4f1de', names: 'NZL' },
-  { id: 'HAM', name: 'Chiefs', kind: 'club', league: 'super', base: 85, c1: '#22252b', c2: '#f2c14e', names: 'NZL' },
-  { id: 'WLG', name: 'Hurricanes', kind: 'club', league: 'super', base: 83, c1: '#f6c62d', c2: '#22252b', names: 'NZL' },
-  { id: 'CHC', name: 'Crusaders', kind: 'club', league: 'super', base: 85, c1: '#c1272d', c2: '#22252b', names: 'NZL' },
-  { id: 'DUN', name: 'Highlanders', kind: 'club', league: 'super', base: 77, c1: '#1d3557', c2: '#e9c46a', names: 'NZL' },
-  { id: 'SYD', name: 'NSW Waratahs', kind: 'club', league: 'super', base: 78, c1: '#7fc8f8', c2: '#1d3557', names: 'AUS' },
-  { id: 'BNE', name: 'Queensland Reds', kind: 'club', league: 'super', base: 81, c1: '#7b1e3a', c2: '#f4f1de', names: 'AUS' },
-  { id: 'CBR', name: 'Brumbies', kind: 'club', league: 'super', base: 83, c1: '#f4f1de', c2: '#1d3557', names: 'AUS' },
-  { id: 'PER', name: 'Western Force', kind: 'club', league: 'super', base: 75, c1: '#12509e', c2: '#22252b', names: 'AUS' },
-  { id: 'SUV', name: 'Fijian Drua', kind: 'club', league: 'super', base: 77, c1: '#3fa34d', c2: '#f4f1de', names: 'PAC' },
-  { id: 'API', name: 'Moana Pasifika', kind: 'club', league: 'super', base: 73, c1: '#274690', c2: '#e05a47', names: 'PAC' },
-  // United Rugby Championship: Ireland, Scotland, Wales, Italy and South Africa
-  { id: 'LEI', name: 'Leinster', kind: 'club', league: 'urc', base: 88, c1: '#1f5bc4', c2: '#f2c14e', names: 'IRE' },
-  { id: 'MUN', name: 'Munster', kind: 'club', league: 'urc', base: 84, c1: '#c1272d', c2: '#1d3557', names: 'IRE' },
-  { id: 'ULS', name: 'Ulster', kind: 'club', league: 'urc', base: 80, c1: '#f4f1de', c2: '#c1272d', names: 'IRE' },
-  { id: 'CON', name: 'Connacht', kind: 'club', league: 'urc', base: 78, c1: '#2f9e44', c2: '#22252b', names: 'IRE' },
-  { id: 'EDI', name: 'Edinburgh', kind: 'club', league: 'urc', base: 79, c1: '#1d3557', c2: '#e76f38', names: 'SCO' },
-  { id: 'GLA', name: 'Glasgow Warriors', kind: 'club', league: 'urc', base: 85, c1: '#1a1c20', c2: '#7fc8f8', names: 'SCO' },
-  { id: 'CAR', name: 'Cardiff', kind: 'club', league: 'urc', base: 77, c1: '#7fc8f8', c2: '#1d3557', names: 'WAL' },
-  { id: 'DRA', name: 'Dragons', kind: 'club', league: 'urc', base: 68, c1: '#22252b', c2: '#d9a441', names: 'WAL' },
-  { id: 'OSP', name: 'Ospreys', kind: 'club', league: 'urc', base: 76, c1: '#3a3f47', c2: '#e8e8e8', names: 'WAL' },
-  { id: 'SCA', name: 'Scarlets', kind: 'club', league: 'urc', base: 77, c1: '#b3122a', c2: '#f4f1de', names: 'WAL' },
-  { id: 'BEN', name: 'Benetton', kind: 'club', league: 'urc', base: 78, c1: '#1b6b3a', c2: '#f4f1de', names: 'ITA' },
-  { id: 'ZEB', name: 'Zebre Parma', kind: 'club', league: 'urc', base: 70, c1: '#f4f1de', c2: '#22252b', names: 'ITA' },
-  { id: 'BUL', name: 'Bulls', kind: 'club', league: 'urc', base: 86, c1: '#5aa9e6', c2: '#1d3557', names: 'RSA' },
-  { id: 'LIO', name: 'Lions', kind: 'club', league: 'urc', base: 78, c1: '#d62839', c2: '#f4f1de', names: 'RSA' },
-  { id: 'SHA', name: 'Sharks', kind: 'club', league: 'urc', base: 82, c1: '#22252b', c2: '#f4f1de', names: 'RSA' },
-  { id: 'STO', name: 'Stormers', kind: 'club', league: 'urc', base: 83, c1: '#1d3557', c2: '#f4f1de', names: 'RSA' },
-  // The 24 nations of the 2027 World Cup
-  { id: 'NZL', name: 'New Zealand', kind: 'nation', base: 90, c1: '#1a1c20', c2: '#e8e8e8', names: 'NZL' },
-  { id: 'AUS', name: 'Australia', kind: 'nation', base: 82, c1: '#f2c14e', c2: '#1b6b3a', names: 'AUS' },
-  { id: 'CHI', name: 'Chile', kind: 'nation', base: 66, c1: '#d52b1e', c2: '#0039a6', names: 'ARG' },
-  { id: 'HKG', name: 'Hong Kong China', kind: 'nation', base: 58, c1: '#de2910', c2: '#f4f1de', names: 'ENG' },
-  { id: 'RSA', name: 'South Africa', kind: 'nation', base: 91, c1: '#1b6b3a', c2: '#f2c14e', names: 'RSA' },
-  { id: 'ITA', name: 'Italy', kind: 'nation', base: 79, c1: '#4d9de0', c2: '#f4f1de', names: 'ITA' },
-  { id: 'GEO', name: 'Georgia', kind: 'nation', base: 75, c1: '#8a1c2b', c2: '#f4f1de', names: 'GEO' },
-  { id: 'ROU', name: 'Romania', kind: 'nation', base: 65, c1: '#f2c14e', c2: '#274690', names: 'ROU' },
-  { id: 'ARG', name: 'Argentina', kind: 'nation', base: 84, c1: '#8ecae6', c2: '#f4f1de', names: 'ARG' },
-  { id: 'FIJ', name: 'Fiji', kind: 'nation', base: 80, c1: '#f4f1de', c2: '#22252b', names: 'PAC' },
-  { id: 'ESP', name: 'Spain', kind: 'nation', base: 66, c1: '#aa151b', c2: '#f1bf00', names: 'POR' },
-  { id: 'CAN', name: 'Canada', kind: 'nation', base: 64, c1: '#d62839', c2: '#22252b', names: 'NAM' },
-  { id: 'IRE', name: 'Ireland', kind: 'nation', base: 89, c1: '#2f9e44', c2: '#f4f1de', names: 'IRE' },
-  { id: 'SCO', name: 'Scotland', kind: 'nation', base: 83, c1: '#1d3557', c2: '#f4f1de', names: 'SCO' },
-  { id: 'URU', name: 'Uruguay', kind: 'nation', base: 68, c1: '#8ecae6', c2: '#22252b', names: 'ARG' },
-  { id: 'POR', name: 'Portugal', kind: 'nation', base: 68, c1: '#a4161a', c2: '#1b6b3a', names: 'POR' },
-  { id: 'FRA', name: 'France', kind: 'nation', base: 89, c1: '#2b59c3', c2: '#f4f1de', names: 'FRA' },
-  { id: 'JPN', name: 'Japan', kind: 'nation', base: 76, c1: '#d62839', c2: '#f4f1de', names: 'JPN' },
-  { id: 'USA', name: 'USA', kind: 'nation', base: 69, c1: '#1d3557', c2: '#e05a47', names: 'NAM' },
-  { id: 'SAM', name: 'Samoa', kind: 'nation', base: 73, c1: '#274690', c2: '#f4f1de', names: 'PAC' },
-  { id: 'ENG', name: 'England', kind: 'nation', base: 86, c1: '#f4f1de', c2: '#c1272d', names: 'ENG' },
-  { id: 'WAL', name: 'Wales', kind: 'nation', base: 79, c1: '#c1272d', c2: '#f4f1de', names: 'WAL' },
-  { id: 'TON', name: 'Tonga', kind: 'nation', base: 72, c1: '#d62839', c2: '#f4f1de', names: 'PAC' },
-  { id: 'ZIM', name: 'Zimbabwe', kind: 'nation', base: 60, c1: '#2e8b3d', c2: '#f6c62d', names: 'RSA' },
+  // NRL, the 17 clubs of 2026
+  { id: 'BRI', name: 'Brisbane Broncos', kind: 'club', league: 'super', base: 85, c1: '#7b1e3a', c2: '#f2c14e', names: 'AUS' },
+  { id: 'CBR', name: 'Canberra Raiders', kind: 'club', league: 'super', base: 82, c1: '#6cc04a', c2: '#f4f1de', names: 'AUS' },
+  { id: 'CAN', name: 'Canterbury Bulldogs', kind: 'club', league: 'super', base: 82, c1: '#1f5bc4', c2: '#f4f1de', names: 'AUS' },
+  { id: 'CRO', name: 'Cronulla Sharks', kind: 'club', league: 'super', base: 83, c1: '#4aa8d8', c2: '#22252b', names: 'AUS' },
+  { id: 'DOL', name: 'Dolphins', kind: 'club', league: 'super', base: 79, c1: '#c1272d', c2: '#f2c14e', names: 'AUS' },
+  { id: 'GLD', name: 'Gold Coast Titans', kind: 'club', league: 'super', base: 76, c1: '#4aa8d8', c2: '#f2c14e', names: 'AUS' },
+  { id: 'MAN', name: 'Manly Sea Eagles', kind: 'club', league: 'super', base: 81, c1: '#7b1e3a', c2: '#f4f1de', names: 'AUS' },
+  { id: 'MEL', name: 'Melbourne Storm', kind: 'club', league: 'super', base: 87, c1: '#4b2a7b', c2: '#f2c14e', names: 'AUS' },
+  { id: 'NEW', name: 'Newcastle Knights', kind: 'club', league: 'super', base: 77, c1: '#1f5bc4', c2: '#c1272d', names: 'AUS' },
+  { id: 'NQL', name: 'North Queensland Cowboys', kind: 'club', league: 'super', base: 80, c1: '#1d3557', c2: '#f2c14e', names: 'AUS' },
+  { id: 'PAR', name: 'Parramatta Eels', kind: 'club', league: 'super', base: 78, c1: '#1f5bc4', c2: '#f2c14e', names: 'AUS' },
+  { id: 'PEN', name: 'Penrith Panthers', kind: 'club', league: 'super', base: 88, c1: '#22252b', c2: '#e05a47', names: 'AUS' },
+  { id: 'SOU', name: 'South Sydney Rabbitohs', kind: 'club', league: 'super', base: 80, c1: '#2f9e44', c2: '#c1272d', names: 'AUS' },
+  { id: 'STG', name: 'St George Illawarra Dragons', kind: 'club', league: 'super', base: 77, c1: '#f4f1de', c2: '#c1272d', names: 'AUS' },
+  { id: 'SYR', name: 'Sydney Roosters', kind: 'club', league: 'super', base: 85, c1: '#1d3557', c2: '#c1272d', names: 'AUS' },
+  { id: 'WRS', name: 'New Zealand Warriors', kind: 'club', league: 'super', base: 81, c1: '#22252b', c2: '#9aa7ad', names: 'NZL' },
+  { id: 'WST', name: 'Wests Tigers', kind: 'club', league: 'super', base: 75, c1: '#e76f38', c2: '#22252b', names: 'AUS' },
+  // Super League: twelve English and French clubs
+  { id: 'WIG', name: 'Wigan Warriors', kind: 'club', league: 'urc', base: 86, c1: '#c1272d', c2: '#f4f1de', names: 'ENG' },
+  { id: 'STH', name: 'St Helens', kind: 'club', league: 'urc', base: 84, c1: '#f4f1de', c2: '#c1272d', names: 'ENG' },
+  { id: 'LEE', name: 'Leeds Rhinos', kind: 'club', league: 'urc', base: 82, c1: '#1d3557', c2: '#f2c14e', names: 'ENG' },
+  { id: 'WRR', name: 'Warrington Wolves', kind: 'club', league: 'urc', base: 82, c1: '#1f5bc4', c2: '#f2c14e', names: 'ENG' },
+  { id: 'HKR', name: 'Hull KR', kind: 'club', league: 'urc', base: 84, c1: '#f4f1de', c2: '#c1272d', names: 'ENG' },
+  { id: 'HUL', name: 'Hull FC', kind: 'club', league: 'urc', base: 77, c1: '#22252b', c2: '#f4f1de', names: 'ENG' },
+  { id: 'CAT', name: 'Catalans Dragons', kind: 'club', league: 'urc', base: 81, c1: '#c1272d', c2: '#f2c14e', names: 'FRA' },
+  { id: 'HUD', name: 'Huddersfield Giants', kind: 'club', league: 'urc', base: 76, c1: '#7b1e3a', c2: '#f2c14e', names: 'ENG' },
+  { id: 'WAK', name: 'Wakefield Trinity', kind: 'club', league: 'urc', base: 78, c1: '#1d3557', c2: '#c1272d', names: 'ENG' },
+  { id: 'LGH', name: 'Leigh Leopards', kind: 'club', league: 'urc', base: 80, c1: '#c1272d', c2: '#22252b', names: 'ENG' },
+  { id: 'CAS', name: 'Castleford Tigers', kind: 'club', league: 'urc', base: 75, c1: '#f2c14e', c2: '#22252b', names: 'ENG' },
+  { id: 'SAL', name: 'Salford Red Devils', kind: 'club', league: 'urc', base: 73, c1: '#c1272d', c2: '#22252b', names: 'ENG' },
+  // Sixteen nations for the World Cup (four pools of four, then quarter-finals). A placeholder line-up,
+  // not the real tournament's.
+  { id: 'AUS', name: 'Australia', kind: 'nation', base: 91, c1: '#2f9e44', c2: '#f2c14e', names: 'AUS' },
+  { id: 'NZL', name: 'New Zealand', kind: 'nation', base: 88, c1: '#1a1c20', c2: '#e8e8e8', names: 'NZL' },
+  { id: 'ENG', name: 'England', kind: 'nation', base: 85, c1: '#f4f1de', c2: '#c1272d', names: 'ENG' },
+  { id: 'TON', name: 'Tonga', kind: 'nation', base: 84, c1: '#d62839', c2: '#f4f1de', names: 'PAC' },
+  { id: 'SAM', name: 'Samoa', kind: 'nation', base: 82, c1: '#274690', c2: '#f4f1de', names: 'PAC' },
+  { id: 'PNG', name: 'Papua New Guinea', kind: 'nation', base: 77, c1: '#22252b', c2: '#f2c14e', names: 'PAC' },
+  { id: 'FIJ', name: 'Fiji', kind: 'nation', base: 76, c1: '#f4f1de', c2: '#22252b', names: 'PAC' },
+  { id: 'FRA', name: 'France', kind: 'nation', base: 74, c1: '#2b59c3', c2: '#f4f1de', names: 'FRA' },
+  { id: 'LEB', name: 'Lebanon', kind: 'nation', base: 71, c1: '#f4f1de', c2: '#c1272d', names: 'AUS' },
+  { id: 'COK', name: 'Cook Islands', kind: 'nation', base: 69, c1: '#2f9e44', c2: '#f4f1de', names: 'PAC' },
+  { id: 'WAL', name: 'Wales', kind: 'nation', base: 66, c1: '#c1272d', c2: '#f4f1de', names: 'WAL' },
+  { id: 'IRE', name: 'Ireland', kind: 'nation', base: 65, c1: '#2f9e44', c2: '#f2c14e', names: 'IRE' },
+  { id: 'SCO', name: 'Scotland', kind: 'nation', base: 64, c1: '#1d3557', c2: '#f4f1de', names: 'SCO' },
+  { id: 'ITA', name: 'Italy', kind: 'nation', base: 66, c1: '#4d9de0', c2: '#f4f1de', names: 'ITA' },
+  { id: 'JAM', name: 'Jamaica', kind: 'nation', base: 60, c1: '#2f9e44', c2: '#f2c14e', names: 'ENG' },
+  { id: 'SER', name: 'Serbia', kind: 'nation', base: 56, c1: '#c1272d', c2: '#1d3557', names: 'ROU' },
 ];
 
 // A release build swaps the real club and competition names for original ones (see safe-names.ts).
@@ -79,10 +75,9 @@ if (SAFE_NAMES) {
   Object.assign(COMP_NAMES, SAFE_COMP_NAMES);
 }
 
-// The six World Cup pools, as drawn.
+// The four World Cup pools.
 export const WC_POOLS = [
-  ['NZL', 'AUS', 'CHI', 'HKG'], ['RSA', 'ITA', 'GEO', 'ROU'], ['ARG', 'FIJ', 'ESP', 'CAN'],
-  ['IRE', 'SCO', 'URU', 'POR'], ['FRA', 'JPN', 'USA', 'SAM'], ['ENG', 'WAL', 'TON', 'ZIM'],
+  ['AUS', 'FRA', 'COK', 'JAM'], ['NZL', 'FIJ', 'LEB', 'SCO'], ['ENG', 'PNG', 'WAL', 'ITA'], ['TON', 'SAM', 'IRE', 'SER'],
 ];
 
 export const CLUB_IDS = TEAMS.filter(t => t.league === 'super').map(t => t.id);

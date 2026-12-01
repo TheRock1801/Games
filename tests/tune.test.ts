@@ -7,8 +7,8 @@ import { botPlay } from './bot';
 
 // Prints how far the first phase gets for each bot, to judge how hard the defence is. Not an assertion test.
 it('phase gain report', () => {
-  const c = newCareer(7, 'AKL');
-  const us = sideFromTeam(c.teams.AKL), them = sideFromTeam(c.teams.SYD);
+  const c = newCareer(7, 'BRI');
+  const us = sideFromTeam(c.teams.BRI), them = sideFromTeam(c.teams.MEL);
   for (const kind of ['ruck', 'open', 'scrum'] as const) {
     for (const skill of [0, 1]) {
       let gain = 0, tries = 0, lost = 0, time = 0; const why: Record<string, number> = {};

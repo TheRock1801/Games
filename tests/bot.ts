@@ -42,7 +42,7 @@ export function botPlay(p: AttackPlay, rng: Rng, skill: number) {
   p.drift = away * 0.5 * skill;
 }
 
-export function playMatch(seed: number, skill: number, a = 'AKL', b = 'SYD') {
+export function playMatch(seed: number, skill: number, a = 'BRI', b = 'MEL') {
   const c = newCareer(seed, a);
   const m = new Match(sideFromTeam(c.teams[a]), sideFromTeam(c.teams[b]), new Rng(seed), false);
   const bot = new Rng(seed + 1);

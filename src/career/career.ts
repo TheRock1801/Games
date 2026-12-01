@@ -70,8 +70,8 @@ function buildSeason(c: Career, rng: Rng) {
   // Both club competitions run every season: the user's own, and the other one in the background.
   // (An older save keeps the teams and competitions it was started with.)
   const have = (ids: string[]) => ids.filter(id => c.teams[id]);
-  c.comps.south = newComp('south', COMP_NAMES.super, [have(CLUB_IDS)], 4, rng);
-  c.comps.north = newComp('north', COMP_NAMES.urc, [have(URC_IDS)], 8, rng);
+  c.comps.south = newComp('south', COMP_NAMES.super, [have(CLUB_IDS)], 8, rng); // NRL: top eight
+  c.comps.north = newComp('north', COMP_NAMES.urc, [have(URC_IDS)], 4, rng); // Super League: top four (the real one is six)
   c.comps.world = null;
   c.stage = 'season';
   c.record = { w: 0, d: 0, l: 0 };
@@ -79,7 +79,7 @@ function buildSeason(c: Career, rng: Rng) {
 
 function buildWorld(c: Career, rng: Rng) {
   // 24 nations in the six pools as drawn; the top two of each and the four best thirds reach the last 16.
-  if (WC_POOLS.flat().every(id => c.teams[id])) { c.comps.world = newComp('world', COMP_NAMES.world, WC_POOLS.map(p => [...p]), 16, rng); return; }
+  if (WC_POOLS.flat().every(id => c.teams[id])) { c.comps.world = newComp('world', COMP_NAMES.world, WC_POOLS.map(p => [...p]), 8, rng); return; }
   // an older save with 20 nations: four seeded pools of five, as it always was
   const ids = NATION_IDS.filter(id => c.teams[id]).concat(Object.keys(c.teams).filter(id => c.teams[id].kind === 'nation' && !NATION_IDS.includes(id))).sort((a, b) => c.teams[b].base - c.teams[a].base).slice(0, 20);
   const pools: string[][] = [[], [], [], []];

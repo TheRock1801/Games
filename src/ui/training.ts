@@ -69,7 +69,7 @@ export class TrainingScene implements Scene {
   private get locked() { return !this.opts.edit && this.slot > 0 && !this.premium; }
 
   private sides() {
-    const game = this.game, c = game.career ?? newCareer(2026, 'AKL');
+    const game = this.game, c = game.career ?? newCareer(2026, 'BRI');
     const id = activeTeamId(c) || c.teamId, fx = game.career ? userFixture(c) : null;
     const opp = fx ? (fx.h === id ? fx.a : fx.h) : Object.keys(c.teams).find(k => k !== id && c.teams[k].kind === c.teams[id].kind)!;
     return { us: sideFromTeam(c.teams[id]), them: sideFromTeam(c.teams[opp]) };
