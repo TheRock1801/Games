@@ -1,4 +1,4 @@
-package nz.trytime.game;
+package therugbysimulator.game;
 
 import android.os.Bundle;
 import android.view.View;

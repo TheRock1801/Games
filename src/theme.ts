@@ -50,6 +50,27 @@ export const THEMES: Theme[] = [
     c: { bg: '#2446A8', panel: '#1C3A8F', panel2: '#3159C4', ink: '#FFF8EC', dim: '#BFD0FF', gold: '#FF8A1E', red: '#FF5A78', green: '#7CE07A', blue: '#13286A', dark: '#101C3D' },
     pitch: { a: '#5ACB5E', b: '#50BE54', goal: '#44A94A', edge: '#2C7F3B' },
   },
+  // 5 to 8: options shown to Rocky on 2026-12-01 after he went off the blue
+  { // 5: night stadium: near-black navy under floodlights, bright orange carries everything
+    name: 'Night stadium', sans: SANS_BLOCK, display: 'TTBlock, TTDisplay, sans-serif',
+    c: { bg: '#141B2D', panel: '#1F2A44', panel2: '#2E3D62', ink: '#FFF8EC', dim: '#9FB0D0', gold: '#FF8A1E', red: '#FF4D6D', green: '#3DDC84', blue: '#0D1424', dark: '#0A0F1C' },
+    pitch: { a: '#3FB24F', b: '#37A346', goal: '#2F903D', edge: '#1F5E2A' },
+  },
+  { // 6: purple and orange: loud and warm
+    name: 'Purple and orange', sans: SANS_BLOCK, display: 'TTBlock, TTDisplay, sans-serif',
+    c: { bg: '#5B2A86', panel: '#4A2070', panel2: '#7543AB', ink: '#FFF8EC', dim: '#DCC8F2', gold: '#FF8A1E', red: '#FF5A78', green: '#5EE08A', blue: '#3A1659', dark: '#24103A' },
+    pitch: { a: '#58C25C', b: '#4EB552', goal: '#43A047', edge: '#2B7A35' },
+  },
+  { // 7: sunset: the screens are bright orange, yellow to press, deep plum for the dark parts
+    name: 'Sunset orange', sans: SANS_BLOCK, display: 'TTBlock, TTDisplay, sans-serif',
+    c: { bg: '#F26B1D', panel: '#D4560F', panel2: '#FF8C42', ink: '#FFFFFF', dim: '#FFE3CC', gold: '#FFE14D', red: '#5B1A8C', green: '#2E9E5B', blue: '#A84300', dark: '#2A1638' },
+    pitch: { a: '#5ACB5E', b: '#50BE54', goal: '#44A94A', edge: '#2C7F3B' },
+  },
+  { // 8: electric teal: a brighter take on the old teal, yellow to press, orange as the accent
+    name: 'Electric teal', sans: SANS_BLOCK, display: 'TTBlock, TTDisplay, sans-serif',
+    c: { bg: '#0E9C9C', panel: '#0B8080', panel2: '#18BABA', ink: '#FFFFFF', dim: '#C9F2F0', gold: '#FFD23F', red: '#FF6B1A', green: '#9BF07A', blue: '#076262', dark: '#0B2B33' },
+    pitch: { a: '#5ACB5E', b: '#50BE54', goal: '#44A94A', edge: '#2C7F3B' },
+  },
 ];
 
 // The live colours and fonts. Code reads C.gold and so on; switching theme rewrites them in place.
