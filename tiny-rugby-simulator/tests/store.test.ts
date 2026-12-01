@@ -1,7 +1,6 @@
 // Renders the Google Play listing images into store/: phone screenshots (1920x1080), the 1024x500 feature
-// graphic and the 512x512 icon. Run with:   STORE=1 TRS_SAFE=1 npx vitest run tests/store.test.ts
-// TRS_SAFE=1 makes the game use its release names (see src/data/safe-names.ts): store images must never
-// show the real team names.
+// graphic and the 512x512 icon. Run with:   STORE=1 npx vitest run tests/store.test.ts
+// Every team, player and trophy in them is the game's own (fictional identities since 2026-12-02).
 import { it } from 'vitest';
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { GlobalFonts, createCanvas } from '@napi-rs/canvas';
@@ -14,7 +13,7 @@ import { DEFAULT_TUNING, applyTuning } from '../src/config';
 
 const SHOTS: [string, string][] = [
   ['title', '1-title'], ['ready', '2-match'], ['goalaim', '3-conversion'], ['scrumroll', '4-scrum'],
-  ['oppsim', '5-defence'], ['squad', '6-squad'], ['training', '7-set-plays'], ['table', '8-standings'],
+  ['oppsim', '5-defence'], ['squad', '6-squad'], ['table', '7-standings'], ['compete', '8-competitions'],
 ];
 
 it.skipIf(!process.env.STORE)('store listing images', () => {

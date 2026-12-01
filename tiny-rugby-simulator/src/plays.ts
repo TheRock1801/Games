@@ -24,6 +24,13 @@ export interface PlayHost { store: Store; career: Career | null }
 // locked them for ever; for version 1 every play is free (decided 2026-12-02). To sell them later: Google Play
 // Billing, then make this read the purchase again (FREE_PLAYS = false).
 const FREE_PLAYS = true;
+
+// Set plays are switched off for the first Google Play release (Rocky, 2026-12-02: "remove the option to create
+// set plays completely, preserve the code but remove it from the game"). With this false there is no Training
+// Ground on the club screen, no Set plays button in a match and no SET PLAY choice at a lineout. Everything
+// else (the board, the engine's play runner, plays kept in saves, the developer portal) is untouched: set it
+// back to true to bring the feature back.
+export const SET_PLAYS_ENABLED = false;
 export function isPremium(store: Store): boolean {
   return FREE_PLAYS || store.get(PREMIUM_KEY) === '1' || !!(import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
 }

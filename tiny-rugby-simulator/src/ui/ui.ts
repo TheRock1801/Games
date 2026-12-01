@@ -159,6 +159,24 @@ export function drawPlayer(g: Gfx, fx: number, fy: number, kit: Kit, skin: numbe
   }
 }
 
+// The World Championship trophy: an original design for the game (2026-12-02), a two-handled gold cup with a
+// silver band on a dark plinth. Drawn centred on cx, standing on y.
+const TROPHY = [
+  '..GGGGGGGGG..', 'GGGWGGGGGGgGG', 'G.GWGGGGGGg.G', 'G.GWGGGGGGg.G', 'GG.GWGGGGg.GG', '...GGGGGGg...',
+  '....GGGGg....', '.....GGg.....', '.....GGg.....', '....GGGGg....', '...DDDDDDD...', '...DSSSSSD...', '...DDDDDDD...',
+];
+const TROPHY_PAL: Record<string, string> = { G: '#f2c14e', g: '#c9962f', W: '#fff3c4', D: '#22252b', S: '#c3ccd1' };
+export function drawTrophy(g: Gfx, cx: number, y: number, k = 1) {
+  const w = TROPHY[0].length, h = TROPHY.length, x0 = Math.round(cx - (w * k) / 2), y0 = Math.round(y - h * k);
+  TROPHY.forEach((row, r) => { for (let c = 0; c < w; c++) { const ch = row[c]; if (ch !== '.') g.rect(x0 + c * k, y0 + r * k, k, k, TROPHY_PAL[ch]); } });
+}
+// The tournament's logo: the trophy over WORLD / CHAMPIONSHIP in the game's blocky lettering.
+export function drawTournamentLogo(g: Gfx, cx: number, y: number, k = 1) {
+  drawTrophy(g, cx, y + 13 * k, k);
+  g.pix('WORLD', cx, y + 15 * k, C.ink, k * 0.9, 1);
+  g.pix('CHAMPIONSHIP', cx, y + 21 * k, C.gold, k * 0.9, 1);
+}
+
 // A match ball seen from the side, centred on (x, y).
 export function drawMatchBall(g: Gfx, x: number, y: number, k = 1) {
   x = Math.round(x) - 2 * k; y = Math.round(y) - k;

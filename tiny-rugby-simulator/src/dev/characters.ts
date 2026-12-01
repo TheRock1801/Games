@@ -14,7 +14,7 @@ let teamId = 'NZL', slot = 0;
 export function buildCharacters(getStore: () => DevStore, save: () => void, preview: (url: string) => void) {
   const root = document.getElementById('rosters')!;
   root.innerHTML = `<h2>Character studio</h2>
-    <p class="lead">All 24 World Cup squads have real rugby-player name placeholders. Edit any club or country character here. Players stay fixed within World Cup matches; no buying, trading or signing.</p>
+    <p class="lead">Every squad is fictional. Edit any club or country character here. Players stay fixed during the World Championship; no buying, trading or signing.</p>
     <div class="roster-toolbar">
       <select id="char-team" aria-label="Select team"></select>
       <button id="char-preview" class="primary">Play this country</button>
@@ -23,10 +23,10 @@ export function buildCharacters(getStore: () => DevStore, save: () => void, prev
     </div>
     <div id="char-msg" class="lead" role="status"></div>
     <div class="character-layout"><div id="char-list" class="character-list"></div><div id="char-edit" class="roster-card"></div></div>
-    <p class="roster-footnote">Real names are provisional and do not imply current selection or official affiliation. Ages, skill ratings and looks are fictional. Draft edits autosave in this browser. Publish writes src/data/roster-overrides.json, which is included in your next app build. Existing saved careers are unchanged, so start a new World Cup to see roster updates.</p>`;
+    <p class="roster-footnote">Ages, skill ratings and looks are fictional. Draft edits autosave in this browser. Publish writes src/data/roster-overrides.json, which is included in your next app build. Existing saved careers are unchanged, so start a new World Championship to see roster updates.</p>`;
   const select = root.querySelector<HTMLSelectElement>('#char-team')!;
   for (const kind of ['nation', 'club'] as const) {
-    const group = document.createElement('optgroup'); group.label = kind === 'nation' ? 'WORLD CUP COUNTRIES' : 'CLUBS';
+    const group = document.createElement('optgroup'); group.label = kind === 'nation' ? 'WORLD CHAMPIONSHIP COUNTRIES' : 'CLUBS';
     for (const team of TEAMS.filter(t => t.kind === kind)) {
       const option = document.createElement('option'); option.value = team.id; option.textContent = team.name;
       group.append(option);
@@ -80,7 +80,7 @@ export function buildCharacters(getStore: () => DevStore, save: () => void, prev
     input.addEventListener('input', () => { input.parentElement!.firstChild!.textContent = `${label}: ${input.value}`; update(field, Number(input.value)); });
   }
   root.querySelector('#char-preview')!.addEventListener('click', () => {
-    if (team.kind !== 'nation') { root.querySelector<HTMLElement>('#char-msg')!.textContent = 'Select a World Cup country for the international match preview.'; return; }
+    if (team.kind !== 'nation') { root.querySelector<HTMLElement>('#char-msg')!.textContent = 'Select a World Championship country for the international match preview.'; return; }
     preview(`?screen=international&team=${encodeURIComponent(team.id)}`);
     root.querySelector<HTMLElement>('#char-msg')!.textContent = `Playing a test match with ${team.name}.`;
   });

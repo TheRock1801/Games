@@ -424,7 +424,7 @@ describe('V9: careers, credits and the market', () => {
     expect(ids.length).toBe(3);
     expect(loadCareer(s, a.id!)!.credits).toBe(77);
     expect(loadCareer(s, b.id!)!.credits).not.toBe(77);
-    expect(careerCards(s).map(c => c.line)).toEqual(['Season 1', 'Season 1', '2027 World Cup']);
+    expect(careerCards(s).map(c => c.line)).toEqual(['Season 1', 'Season 1', '2027 World Championship']);
     deleteCareer(s, a.id!);
     expect(careerIds(s)).toEqual(ids.filter(i => i !== a.id));
     expect(loadCareer(s, a.id!)).toBe(null);
