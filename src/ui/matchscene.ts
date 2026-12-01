@@ -1,9 +1,9 @@
 import { Gfx, W, H } from '../engine/gfx';
 import type { Game, PEv, Scene } from '../engine/game';
 import { Rng, clamp } from '../engine/rng';
-import { sfx } from '../engine/audio';
+import { isMuted, setMuted, sfx } from '../engine/audio';
 import { T, type Formation } from '../config';
-import { bookOf } from '../plays';
+import { SET_PLAYS_ENABLED, bookOf } from '../plays';
 import { AttackPlay, FL, FW, IG, MID, POST, type Aim } from '../match/attack';
 import { LO_FLY, LO_NAMES, LO_OVER, LO_STRAIGHT, LO_TAP, LO_ZONES, Match, RUCK_INTRO, type Side } from '../match/match';
 import { where } from '../match/oppsim';
@@ -58,6 +58,10 @@ export class MatchScene implements Scene {
   private idle = 0;
   // tutorial: this is the player's first match, so the controls are explained. intro: the opening card is up.
   private tutorial = false; private intro = false; private taught = false;
+  // The pause button (top-left of the scoreboard) stops everything until Resume is pressed.
+  private paused = false;
+  private pauseRect(): Rect { return [this.left, 0, 16, TOP]; }
+  private canPause() { return !this.intro && !this.report && this.m.mode !== 'fulltime'; }
 
   constructor(private game: Game, us: Side, them: Side, knockout: boolean, seed: number, private onDone: (r: MatchResult) => void, private sandbox?: Sandbox) {
     // Swap the away kit if the two jerseys are too alike.
@@ -98,11 +102,13 @@ export class MatchScene implements Scene {
   private slotRect(i: number): Rect { return [this.left + this.vw - 96, TOP + 20 + i * 17, 92, 15]; }
   private exitRect(): Rect { return [this.left + 4, TOP + 3, 34, 14]; }
   // a set play is for the set piece itself: once the first phase has been played it is gone
-  private canCall(p: AttackPlay) { return p.state === 'ready' && !p.koOnly && p.phase <= 1 && this.book.length > 0 && !this.sandbox?.report; }
+  private canCall(p: AttackPlay) { return SET_PLAYS_ENABLED && p.state === 'ready' && !p.koOnly && p.phase <= 1 && this.book.length > 0 && !this.sandbox?.report; }
 
   onEv(e: PEv) {
     const m = this.m;
     if (this.sandbox && e.t === 'down' && inRect(e, this.exitRect())) { this.sandbox.onExit(); return; }
+    if (this.paused) return; // the pause card's buttons take their taps when it is drawn
+    if (e.t === 'down' && this.canPause() && inRect(e, this.pauseRect())) { this.paused = true; this.touches.clear(); sfx('ui'); return; }
     if (this.report) {
       if (e.t === 'down') { if (inRect(e, this.retryRect())) this.restart(); else if (inRect(e, this.editRect())) this.sandbox!.onExit(); }
       return;
@@ -211,7 +217,7 @@ export class MatchScene implements Scene {
     const lo = this.m.lo;
     if (lo === this.loFor) return;
     this.loFor = lo;
-    this.loStage = lo && !this.sandbox && this.loPlays().length ? 'ask' : 'throw';
+    this.loStage = lo && !this.sandbox && SET_PLAYS_ENABLED && this.loPlays().length ? 'ask' : 'throw';
   }
   private loRects(): Rect[] { return [[W / 2 - 86, 64, 82, 34], [W / 2 + 4, 64, 82, 34]]; }
   private loPickRect(i: number): Rect { return [W / 2 - 55, 44 + i * 21, 110, 18]; }
@@ -312,7 +318,7 @@ export class MatchScene implements Scene {
   update(dt: number) {
     const m = this.m;
     this.now += dt;
-    if (this.report || this.intro) return;
+    if (this.report || this.intro || this.paused) return;
     // the first match is over: from now on the game explains nothing
     if (this.tutorial && !this.taught && this.m.mode === 'fulltime') { this.taught = true; this.game.store.set(TUTORIAL_KEY, '1'); }
     if (this.count > 0) {
@@ -421,6 +427,7 @@ export class MatchScene implements Scene {
     if (m.mode === 'penalty') { this.posts(g, 0); this.posts(g, FL); drawPlayer(g, this.X(m.spot.x), this.Y(m.spot.y), m.us, 1, 'stand', 0, 1, this.k); drawMatchBall(g, this.X(m.spot.x) + 9, this.Y(m.spot.y) - 1, this.k); }
     this.hud(g);
     if (this.intro) { this.drawIntro(g); return; }
+    if (this.paused) { this.drawPaused(g); return; }
     switch (m.mode) {
       case 'play': this.drawControls(g, m.play!); break;
       case 'banner': {
@@ -489,6 +496,15 @@ export class MatchScene implements Scene {
     half(L + VW / 4, 'Left thumb', 'RUN', ['Touch and hold to run', 'Drag up or down to move across', 'Flick to sidestep'], false);
     half(L + VW * 0.75, 'Right thumb', 'PASS & KICK', ['Pull back, then let go', 'Aim back or across to pass', 'Aim up the field to kick'], true);
     g.label('Your first match. Tap to start', W / 2, H - 16, 9, C.gold, { align: 1, bold: true, a: 0.7 + 0.3 * Math.sin(t * 4) });
+  }
+
+  // The pause card: the match is frozen underneath until Resume.
+  private drawPaused(g: Gfx) {
+    const L = this.left, VW = this.vw;
+    g.rect(L, TOP, VW, H - TOP, C.dark, 0.82);
+    this.outlined(g, 'PAUSED', W / 2, 46, 28, C.gold);
+    if (button(this.game, g, W / 2 - 60, 88, 120, 24, 'Resume', { primary: true, size: 11 })) { this.paused = false; this.touches.clear(); return; }
+    if (button(this.game, g, W / 2 - 60, 118, 120, 18, isMuted() ? 'Sound: off' : 'Sound: on', { size: 8 })) setMuted(!isMuted());
   }
 
   // Big display lettering with a dark outline, for calls that must not be missed.
@@ -836,9 +852,11 @@ export class MatchScene implements Scene {
   private hud(g: Gfx) {
     const m = this.m, us = m.us, th = this.them, L = this.left, R = this.left + this.vw;
     g.rect(L, 0, this.vw, TOP, C.dark);
-    g.rect(L + 4, 3, 5, 8, us.c1); g.rect(L + 4, 6, 5, 2, us.c2);
+    // the pause button: two bars, at the very left of the scoreboard
+    if (this.canPause()) { g.rect(L + 5, 3, 2, 8, C.ink, 0.9); g.rect(L + 9, 3, 2, 8, C.ink, 0.9); g.rect(L + 15, 2, 1, 10, C.ink, 0.25); }
+    g.rect(L + 19, 3, 5, 8, us.c1); g.rect(L + 19, 6, 5, 2, us.c2);
     // team names, never the three-letter codes
-    g.label(us.name, L + 12, 3, 7, C.ink, { bold: true }); g.label(String(m.score[0]), L + 12 + g.tw(us.name, 7, { bold: true }) + 5, 0.5, 11, C.gold, { display: true });
+    g.label(us.name, L + 27, 3, 7, C.ink, { bold: true }); g.label(String(m.score[0]), L + 27 + g.tw(us.name, 7, { bold: true }) + 5, 0.5, 11, C.gold, { display: true });
     g.rect(R - 9, 3, 5, 8, th.c1); g.rect(R - 9, 6, 5, 2, th.c2);
     g.label(th.name, R - 12, 3, 7, C.ink, { bold: true, align: 2 }); g.label(String(m.score[1]), R - 12 - g.tw(th.name, 7, { bold: true }) - 5, 0.5, 11, C.gold, { display: true, align: 2 });
     const mins = Math.min(80, Math.floor(m.clock / 60)), secs = Math.floor(m.clock % 60);

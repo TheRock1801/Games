@@ -2,11 +2,12 @@ import { Gfx, W, H } from '../engine/gfx';
 import type { Game, Scene } from '../engine/game';
 import { isMuted, setMuted } from '../engine/audio';
 import { APP_VERSION } from '../version';
-import { CLUB_IDS, COMP_NAMES, NATION_IDS, TEAMS, URC_IDS, WC_POOLS } from '../data/teams';
+import { SET_PLAYS_ENABLED } from '../plays';
+import { CLUB_IDS, COMP_NAMES, IDENTITY_VERSION, NATION_IDS, TEAMS, URC_IDS, WC_POOLS, applyIdentities } from '../data/teams';
 import type { Career, Comp, Team } from '../career/types';
 import { MAX_CAREERS, careerCards, careerIds, compTitle, deleteCareer, loadCareer, position, saveCareer, seasonNo, type CareerCard } from '../career/saves';
 import { kitOf, matchKits } from './kits';
-import { genPlayer, ovr, salaryFor, stars, teamRatings } from '../career/players';
+import { fictionalName, genPlayer, ovr, salaryFor, stars, teamRatings } from '../career/players';
 import { Rng } from '../engine/rng';
 import { MarketScene } from './market';
 import { leagueRounds, standings } from '../career/competition';
@@ -15,7 +16,7 @@ import {
   startNextYear, upgrade, userFixture,
 } from '../career/career';
 import { sideFromTeam } from '../match/side';
-import { C, PITCH, button, drawMatchBall, drawPlayer, inRect, tc, topBar, type Kit, type Rect } from './ui';
+import { C, PITCH, button, drawMatchBall, drawPlayer, drawTrophy, inRect, tc, topBar, type Kit, type Rect } from './ui';
 import { MatchScene } from './matchscene';
 import { SquadScene } from './squad';
 import { TrainingScene } from './training';
@@ -29,6 +30,19 @@ export const stageName = (s: string) => STAGES[s] ?? tc(s);
 // Squads are 12, with two centres. For a while they were 10 without them: a save from then gets two
 // centres added to every squad on load, so nothing else about it changes.
 function migrate(c: Career) {
+  // Team identities (2026-12-02): names and colours come from data/identities.ts by team ID, so an old save
+  // (or a future licensed identity) shows the current ones. Competition names too. Squads of nations that
+  // carried real players' names in an older save get fictional ones instead.
+  if ((c.idv ?? 0) < IDENTITY_VERSION) {
+    applyIdentities(c.teams);
+    if (c.comps.south) c.comps.south.name = COMP_NAMES.super;
+    if (c.comps.north) c.comps.north.name = COMP_NAMES.urc;
+    if (c.comps.world) c.comps.world.name = COMP_NAMES.world;
+    const nr = new Rng((c.nextId * 40503) >>> 0);
+    // only saves from before identities existed (idv unset) can hold real players' names
+    if (!c.idv) for (const t of Object.values(c.teams)) if (t.kind === 'nation') for (const p of t.roster) p.name = fictionalName(nr, t.names);
+    c.idv = IDENTITY_VERSION;
+  }
   // the credit scale was made smaller on 2026-12-01: an older save keeps what it had, in the new money
   if (!c.credits2) { c.credits = Math.ceil(c.credits / CREDIT_SCALE); c.credits2 = true; c.lastEarn = null; }
   const rng = new Rng((c.nextId * 2654435761) >>> 0);
@@ -95,7 +109,7 @@ export function chrome(game: Game, g: Gfx, active: number): boolean {
   g.label(tc(team.name), 20, 3.5, 11, C.ink, { display: true });
   // At a World Cup the squad is fixed: no credits shown and no Open Market tab
   const wc = inWorldCup(c), tabs = wc ? TABS.slice(0, 4) : TABS;
-  g.label(wc ? 'WORLD CUP' : `Credits: ${c.credits}`, W - 8, 5, 8.5, C.gold, { align: 2, bold: true });
+  g.label(wc ? 'WORLD CHAMPIONSHIP' : `Credits: ${c.credits}`, W - 8, 5, 8.5, C.gold, { align: 2, bold: true });
   const tw = W / tabs.length;
   g.rect(g.left, 19, g.vw, 15, C.panel);
   for (let i = 0; i < tabs.length; i++) {
@@ -156,7 +170,31 @@ export class TitleScene implements Scene {
       if (button(game, g, W / 2 + 4, 136, 134, 30, 'NEW CAREER', { size: 11 })) { game.go(this.count >= MAX_CAREERS ? new CareersScene(game, true) : new CompetitionScene(game)); return; }
     } else if (button(game, g, W / 2 - 80, 136, 160, 30, 'NEW CAREER', { primary: true, size: 12 })) { game.go(new CompetitionScene(game)); return; }
     if (button(game, g, W - 60, 168, 54, 10, isMuted() ? 'Sound off' : 'Sound on', { size: 6 })) setMuted(!isMuted());
+    if (button(game, g, W - 118, 168, 54, 10, 'About', { size: 6 })) { game.go(new AboutScene(game)); return; }
     g.label(`v${APP_VERSION}`, g.left + 6, 170, 6, C.dim); // so testers can say which build they have
+  }
+}
+
+// About the game: the independence disclaimer Google Play needs (word for word from Rocky's release brief,
+// 2026-12-02), the version, and the open-source fonts' licences.
+export const DISCLAIMER = 'Tiny Rugby Simulator is an independently developed rugby game featuring fictional teams and players. It is not affiliated with or endorsed by any professional rugby organisation.';
+export class AboutScene implements Scene {
+  constructor(private game: Game) {}
+  update() {}
+  draw(g: Gfx) {
+    const game = this.game;
+    g.rect(g.left, 0, g.vw, H, C.bg);
+    topBar(g, 'About', `Version ${APP_VERSION}`);
+    g.card(14, 26, 292, 62, C.panel);
+    const words = DISCLAIMER.split(' '), lines: string[] = [];
+    let cur = '';
+    for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.tw(t, 8) > 272 && cur) { lines.push(cur); cur = w; } else cur = t; }
+    if (cur) lines.push(cur);
+    lines.forEach((l, i) => g.label(l, 24, 32 + i * 11, 8, C.ink));
+    g.label('No accounts, no adverts, no data collected. Your careers are saved on this device only.', 14, 96, 7, C.dim);
+    g.label('Fonts: Alfa Slab One, Inter and Chakra Petch, used under the SIL Open Font License 1.1.', 14, 108, 7, C.dim);
+    g.label('Sounds are made by the game itself. Teams, players, kits and trophies are original.', 14, 118, 7, C.dim);
+    if (button(game, g, W / 2 - 50, 150, 100, 20, 'Back', { primary: true, size: 9 })) game.go(new TitleScene(game));
   }
 }
 
@@ -248,7 +286,7 @@ export class MyCareerScene implements Scene {
     } else {
       g.label('MY CAREER', 14, CONTENT_Y + 5, 7, C.gold, { bold: true });
       g.label(tc(team.name).toUpperCase(), 14, CONTENT_Y + 14, 15, C.ink, { display: true });
-      g.label(c.mode === 'cup' ? `${compTitle(c)}  ·  ${c.year} World Cup` : `${tc(comp.name)}  ·  Season ${seasonNo(c)} (${c.year})`, 14, CONTENT_Y + 33, 7.5, C.dim);
+      g.label(c.mode === 'cup' ? `${compTitle(c)}  ·  ${c.year} World Championship` : `${tc(comp.name)}  ·  Season ${seasonNo(c)} (${c.year})`, 14, CONTENT_Y + 33, 7.5, C.dim);
       const rows: [string, string][] = [
         ['This season', `Wins: ${c.record.w}  |  Draws: ${c.record.d}  |  Losses: ${c.record.l}`],
         [comp.groups.length > 1 ? 'Pool position' : 'League position', pos ? `${ordinal(pos).toLowerCase()} of ${comp.groups[Math.max(0, gi)].length}` : 'Not in the table'],
@@ -274,7 +312,7 @@ export class MyCareerScene implements Scene {
 const COMPS: { id: 'super' | 'urc' | 'world'; title: string; kind: string; lines: string[] }[] = [
   { id: 'super', title: COMP_NAMES.super, kind: 'Club career', lines: ['11 teams from New Zealand,', 'Australia and the Pacific.', 'A season, then the top four.'] },
   { id: 'urc', title: 'Northern Hemisphere', kind: 'Club career', lines: [COMP_NAMES.urc + ':', '16 teams from five countries.', 'A season, then the top eight.'] },
-  { id: 'world', title: 'International Rugby', kind: 'Tournament', lines: ['The 2027 World Cup:', '24 nations in six pools.', 'Saved apart from your career.'] },
+  { id: 'world', title: 'World Championship', kind: 'Tournament', lines: ['The 2027 tournament:', '24 nations in six pools.', 'Saved apart from your career.'] },
 ];
 
 export class CompetitionScene implements Scene {
@@ -294,7 +332,8 @@ export class CompetitionScene implements Scene {
       g.label(words.slice(half).join(' '), x + 49, 63, 12, C.ink, { align: 1, display: true });
       // a row of the kits in it
       const ids = cp.id === 'super' ? CLUB_IDS : cp.id === 'urc' ? URC_IDS : NATION_IDS;
-      ids.slice(0, 8).forEach((id, n) => { const t = TEAMS.find(q => q.id === id)!; kitBadge(g, x + 9 + n * 10.2, 84, t, 8, 11); });
+      if (cp.id === 'world') drawTrophy(g, x + 49, 98, 1.6);
+      else ids.slice(0, 8).forEach((id, n) => { const t = TEAMS.find(q => q.id === id)!; kitBadge(g, x + 9 + n * 10.2, 84, t, 8, 11); });
       cp.lines.forEach((l, n) => g.label(l, x + 49, 104 + n * 10, 7, C.dim, { align: 1 }));
       g.card(x + 14, 142, 70, 18, i === 0 ? C.gold : C.panel2); g.label('Choose', x + 49, 146, 9, i === 0 ? C.dark : C.ink, { align: 1, bold: true });
       if (game.tap && inRect(game.tap, r)) { game.tap = null; game.go(new TeamSelectScene(game, cp.id)); }
@@ -326,7 +365,7 @@ export class TeamSelectScene implements Scene {
       else pips(g, x + cw - 8, y + (rh - 7) / 2, stars(t.base), true);
       if (game.tap && inRect(game.tap, r)) this.sel = t.id;
     });
-    g.label(comp === 'world' ? 'The letter is the pool. Top two of each pool and the four best thirds go through' : 'More pips means a stronger squad. There is a World Cup every fourth year', 8, 156, 6.5, C.dim);
+    g.label(comp === 'world' ? 'The letter is the pool. Top two of each pool and the four best thirds go through' : 'More pips means a stronger squad. There is a World Championship every fourth year', 8, 156, 6.5, C.dim);
     if (button(game, g, 8, 164, 50, 13, 'Back', { size: 7 })) { game.go(new CompetitionScene(game)); return; }
     if (button(game, g, 222, 152, 90, 24, this.sel ? 'Start' : comp === 'world' ? 'Pick a nation' : 'Pick a club', { off: !this.sel, primary: true, size: this.sel ? 11 : 8 })) {
       game.career = newCareer((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, this.sel, comp === 'world' ? 'cup' : 'career');
@@ -361,7 +400,7 @@ export class MatchCentreScene implements Scene {
     // a strip of pitch across the card, with the halfway line down the middle
     g.rect(9, CONTENT_Y + 16, 302, 54, PITCH.a, 0.5); g.rect(W / 2, CONTENT_Y + 16, 1, 54, C.ink, 0.5);
     g.label(`${tc(comp.name)}  ·  ${round}`, W / 2, CONTENT_Y + 4, 8, C.gold, { align: 1, bold: true });
-    if (isWcYear(c) && c.stage === 'season') g.label('World Cup year', 304, CONTENT_Y + 4, 6.5, C.red, { align: 2 });
+    if (isWcYear(c) && c.stage === 'season') g.label('World Championship year', 304, CONTENT_Y + 4, 6.5, C.red, { align: 2 });
     const record = `Won ${c.record.w}  Drew ${c.record.d}  Lost ${c.record.l}${pos ? `   ${ordinal(pos).toLowerCase()}${comp.groups.length > 1 ? ' in pool ' + 'ABCDEF'[gi] : ''}` : ''}`;
     if (f) {
       const home = f.h === uid, opp = c.teams[home ? f.a : f.h];
@@ -514,16 +553,22 @@ export class ClubScene implements Scene {
       if (lvl >= 3) g.label('Maxed', 172, y + 4, 7.5, C.gold, { align: 1, bold: true });
       else if (button(game, g, 142, y + 3, 58, 13, `Upgrade: ${FAC_COST[k][lvl]}`, { off: c.credits < FAC_COST[k][lvl], primary: true, size: 7 })) { upgrade(c, k); saveGame(game); }
     });
-    // the Training Ground: the coaching board for set plays
-    g.card(8, CONTENT_Y + 60, 196, 34, C.panel);
-    g.label('Training Ground', 14, CONTENT_Y + 63, 10, C.gold, { display: true });
-    g.label('Draw set plays and call them in a match', 14, CONTENT_Y + 77, 6.5, C.dim);
-    if (button(game, g, 146, CONTENT_Y + 65, 52, 22, 'Open', { primary: true, size: 9 })) { game.go(new TrainingScene(game, () => new ClubScene(game))); return; }
+    // the Training Ground: the coaching board for set plays (switched off for now: SET_PLAYS_ENABLED in plays.ts)
+    if (SET_PLAYS_ENABLED) {
+      g.card(8, CONTENT_Y + 60, 196, 34, C.panel);
+      g.label('Training Ground', 14, CONTENT_Y + 63, 10, C.gold, { display: true });
+      g.label('Draw set plays and call them in a match', 14, CONTENT_Y + 77, 6.5, C.dim);
+      if (button(game, g, 146, CONTENT_Y + 65, 52, 22, 'Open', { primary: true, size: 9 })) { game.go(new TrainingScene(game, () => new ClubScene(game))); return; }
+    }
     if (button(game, g, 120, 156, 80, 16, 'Back', { primary: true, size: 7.5 })) { game.go(new MyCareerScene(game)); return; }
     g.card(210, CONTENT_Y, 102, 94, C.panel);
     g.label('Trophy cabinet', 216, CONTENT_Y + 3, 8, C.gold, { bold: true });
     if (!c.trophies.length) g.label('Empty for now', 216, CONTENT_Y + 16, 7, C.dim);
-    c.trophies.slice(-7).forEach((tr, i) => g.label(tc(tr).replace(' Of Nations', ''), 216, CONTENT_Y + 16 + i * 10, 6.5, C.ink));
+    c.trophies.slice(-7).forEach((tr, i) => {
+      const wc = /WORLD/i.test(tr);
+      if (wc) drawTrophy(g, 220, CONTENT_Y + 24 + i * 10, 0.6);
+      g.label(tc(tr).replace(' Of Nations', ''), wc ? 226 : 216, CONTENT_Y + 16 + i * 10, 6.5, C.ink);
+    });
     g.label(`Reputation ${Math.round(c.rep)}   Morale ${Math.round(c.morale)}   Every match earns credits`, 8, 140, 7, C.dim);
     if (button(game, g, 8, 156, 80, 16, isMuted() ? 'Sound off' : 'Sound on', { size: 7.5 })) setMuted(!isMuted());
     if (button(game, g, 232, 156, 80, 16, 'Save and quit', { size: 7.5 })) { saveGame(game); game.go(new TitleScene(game)); }
@@ -544,9 +589,10 @@ export class WcPickScene implements Scene {
   draw(g: Gfx) {
     const game = this.game, c = game.career!;
     g.rect(g.left, 0, g.vw, H, C.bg);
-    topBar(g, 'World Cup of Nations', String(c.year));
+    topBar(g, 'World Championship', String(c.year));
+    drawTrophy(g, W - 40, 50, 2);
     g.label('National unions want you for the tournament. Your club job is safe.', 8, 24, 8, C.ink);
-    g.label('Pick a team to take to the Cup.', 8, 34, 7.5, C.dim);
+    g.label('Pick a team to take to the World Championship.', 8, 34, 7.5, C.dim);
     c.offers.forEach((id, i) => {
       const t = c.teams[id], y = 48 + i * 30;
       offerCard(g, y, t, 'National team');

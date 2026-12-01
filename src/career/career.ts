@@ -1,5 +1,5 @@
 import { Rng, clamp } from '../engine/rng';
-import { TEAMS, CLUB_IDS, URC_IDS, NATION_IDS, WC_POOLS, COMP_NAMES } from '../data/teams';
+import { TEAMS, CLUB_IDS, URC_IDS, NATION_IDS, WC_POOLS, COMP_NAMES, IDENTITY_VERSION } from '../data/teams';
 import { SLOTS, type Attr, type Career, type Comp, type Fixture, type MatchResult, type Player, type Team } from './types';
 import { genPlayer, ovr, salaryFor } from './players';
 import { advance, newComp, record, simFixture, standings } from './competition';
@@ -55,7 +55,7 @@ export function newCareer(seed: number, teamId: string, mode: 'career' | 'cup' =
   }
   const c: Career = {
     began: START_YEAR, v: 1, rngS: 1, year: START_YEAR, teamId, wcTeamId: null, stage: 'season',
-    rep: 35, credits: 2, credits2: true, morale: 60, fac: { train: 0, med: 0 }, teams,
+    rep: 35, credits: 2, credits2: true, idv: IDENTITY_VERSION, morale: 60, fac: { train: 0, med: 0 }, teams,
     comps: { south: null as unknown as Comp, north: null as unknown as Comp, world: null },
     market: [], nextId, trophies: [], report: [], offers: [], record: { w: 0, d: 0, l: 0 },
   };
@@ -84,7 +84,7 @@ function buildWorld(c: Career, rng: Rng) {
   const ids = NATION_IDS.filter(id => c.teams[id]).concat(Object.keys(c.teams).filter(id => c.teams[id].kind === 'nation' && !NATION_IDS.includes(id))).sort((a, b) => c.teams[b].base - c.teams[a].base).slice(0, 20);
   const pools: string[][] = [[], [], [], []];
   for (let band = 0; band < 5; band++) rng.shuffle(ids.slice(band * 4, band * 4 + 4)).forEach((id, i) => pools[i].push(id));
-  c.comps.world = newComp('world', 'WORLD CUP OF NATIONS', pools, 8, rng);
+  c.comps.world = newComp('world', 'WORLD CHAMPIONSHIP', pools, 8, rng);
 }
 
 // Ten players, one for every position: mostly men a club can afford, a few good ones, and now and then
@@ -281,7 +281,7 @@ export function runOffseason(c: Career) {
     rep.push(`${team.name} FINISHED ${ordinal(pos)} OF ${table.length}`);
     rep.push(`${comp.name}: ${c.teams[comp.champion].name}`);
     rep.push(`${other.name}: ${c.teams[other.champion].name}`);
-    if (c.comps.world?.done) rep.push(`WORLD CUP OF NATIONS: ${c.teams[c.comps.world.champion].name}`);
+    if (c.comps.world?.done) rep.push(`WORLD CHAMPIONSHIP: ${c.teams[c.comps.world.champion].name}`);
     if (pos <= Math.ceil(table.length / 3)) c.rep = clamp(c.rep + 4, 0, 100);
     if (pos > (table.length * 2) / 3) c.rep = clamp(c.rep - 3, 0, 100);
     rep.push(`RECORD W${c.record.w} D${c.record.d} L${c.record.l}   REPUTATION ${Math.round(c.rep)}`, '');

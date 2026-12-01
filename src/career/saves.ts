@@ -50,7 +50,7 @@ export function deleteCareer(store: Store, id: string) {
   store.set(INDEX_KEY, JSON.stringify(careerIds(store).filter(x => x !== id)));
 }
 
-export const compTitle = (c: Career) => (c.mode === 'cup' ? 'International Rugby' : c.comps.north.groups.some(g => g.includes(c.teamId)) ? COMP_NAMES.urc : COMP_NAMES.super);
+export const compTitle = (c: Career) => (c.mode === 'cup' ? 'World Championship' : c.comps.north.groups.some(g => g.includes(c.teamId)) ? COMP_NAMES.urc : COMP_NAMES.super);
 export const seasonNo = (c: Career) => c.year - (c.began ?? START_YEAR) + 1;
 
 // Where the user's side sits in its table or pool right now (0 if it is not in one).
@@ -70,7 +70,7 @@ export function careerCards(store: Store): CareerCard[] {
     const t = c.teams[c.teamId];
     out.push({
       id, team: t.name, c1: t.c1, c2: t.c2, comp: compTitle(c),
-      line: c.mode === 'cup' ? `${c.year} World Cup` : `Season ${seasonNo(c)}`,
+      line: c.mode === 'cup' ? `${c.year} World Championship` : `Season ${seasonNo(c)}`,
       record: `Won ${c.record.w}  Drew ${c.record.d}  Lost ${c.record.l}`,
     });
   }

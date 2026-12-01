@@ -34,7 +34,8 @@ export interface Career {
   teamId: string; wcTeamId: string | null;
   stage: 'season' | 'wcpick' | 'worldcup' | 'offseason';
   rep: number; credits: number; morale: number;
-  credits2?: boolean; // on the small credit scale (2026-12-01); older saves are converted on load
+  credits2?: boolean;
+  idv?: number; // which version of the team identities this save has (see data/identities.ts) // on the small credit scale (2026-12-01); older saves are converted on load
   fac: { train: number; med: number };
   teams: Record<string, Team>;
   comps: { south: Comp; north: Comp; world: Comp | null };

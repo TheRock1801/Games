@@ -35,6 +35,12 @@ export function keyAttrs(pos: string): ('spd' | 'str' | 'hnd' | 'kck' | 'sta')[]
 
 export function salaryFor(o: number): number { return Math.round(15 + Math.max(0, o - 55) ** 2 * 0.12); }
 
+// A fictional player's name from one of the name pools.
+export function fictionalName(rng: Rng, names: string): string {
+  const n = NAMES[names] ?? NAMES.NZL;
+  return `${rng.pick(n.f)} ${rng.pick(n.l)}`;
+}
+
 export function genPlayer(rng: Rng, pos: string, base: number, names: string, id: number, young = false): Player {
   const b = BIAS[pos], n = NAMES[names] ?? NAMES.NZL;
   const a = (k: number) => clamp(Math.round(base + b[k] + rng.int(-6, 6)), 25, 99);

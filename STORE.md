@@ -46,14 +46,15 @@ listed in order below. Decisions taken on his behalf are at the end, for review.
 >
 > Left thumb runs. Right thumb passes and kicks: pull back and let go, and the ball goes exactly where the dotted line shows. Throw a long pass over the top to your winger, chip over the defence and chase it, drive your forwards over from five metres out, or slot the conversion off the post.
 >
-> • Take charge of a club and play a full season and finals, or lead a nation through a 24-team international cup
+> • Take charge of a club and play a full season and finals, or lead a nation through the 24-team World Championship
 > • Every match played on the pitch: rucks, scrums, lineouts, mauls, kick-offs and counter-attacks
-> • Design your own set plays on the training ground, then call them in a match
 > • Sign players on the open market, train your squad and build up your club's facilities
 > • Wind, tired legs and goal-line defence to deal with
 > • Plays offline. No adverts, no accounts, no data collected
 >
 > Built for phones in landscape with two thumbs.
+>
+> Tiny Rugby Simulator is an independently developed rugby game featuring fictional teams and players. It is not affiliated with or endorsed by any professional rugby organisation.
 
 **Category:** Game > Sports. **Tags:** rugby, sports, retro, pixel, career. **Price:** free.
 
@@ -69,9 +70,12 @@ Category: Game. Violence: **no** (rugby tackles are sport, not violence; answer 
 ## Target audience
 Choose **13 and over** (or 16+). Including under-13s puts the app under Google's Families policy, which has extra requirements; the game collects nothing, so it would likely pass, but 13+ keeps version 1 simple. Can be widened later.
 
-## Decisions taken overnight (2026-12-02), for review
-- **Release builds use original names.** On the dev server (what Rocky plays on the phone) nothing changes: real clubs, competitions and World Cup players. In a release build (`npm run build`, the Android app) clubs and competitions get invented names (`src/data/safe-names.ts`: Auckland Kauri, Waikato Hawks, Southern Championship, International Cup...) and real players' names are not used (squads get generated names). Countries keep their names. Reason: Play removes apps using trademarks or real people's names without permission. Any names published from the character studio still go into release builds, so do not publish real names there for a store build.
-- **All set plays are free in version 1.** Plays 2-5 were planned as a purchase, but there is no payment code, so a release build would have locked them for ever. Selling them later needs Google Play Billing (`FREE_PLAYS` in `src/plays.ts`).
+## Team identities and branding (2026-12-02, from Rocky's release brief)
+See `COMPLIANCE.md` for the audit and what is left to check. In short: every club is now its city or region (Dunedin, Christchurch, Dublin...) in its regional colours, competitions are the Southern Championship, Northern Championship and World Championship, nations are plain country names in traditional colours, and every player is fictional. This applies in every build (the dev server too), replacing last night's release-only names. Team identity lives in `src/data/identities.ts`, one entry per permanent team ID, so licensed identities can be dropped in later without breaking saves. The disclaimer is on the About screen (title screen, About) and at the end of the full description above.
+
+## Decisions for review
+- **Set plays are removed from the game** (Rocky's brief): no Training Ground, no Set plays button, no SET PLAY choice at a lineout. The code is kept; `SET_PLAYS_ENABLED` in `src/plays.ts` brings it back. (`FREE_PLAYS` is still true for when it returns.)
+- **Pause button** at the top-left of the scoreboard in every match: Resume and a sound switch.
 - **Android back button:** never leaves a match by accident; in menus it goes back to the career's home screen, then the title; at the title it closes the app. **Switching away pauses the game** and silences it.
-- **Release signing** reads `android/keystore.properties` if it exists; without it the release build is unsigned.
+- **Release signing** reads `android/keystore.properties` if it exists; without it the release build is unsigned. Package ID and signing setup unchanged.
 - **Not done:** compiling the app (needs Android Studio, see step 2); hosting the privacy policy (step 4); the developer account, upload key and uploads (only Rocky can).

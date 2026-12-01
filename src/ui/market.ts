@@ -27,7 +27,7 @@ export class MarketScene implements Scene {
     g.label('Salary cap', 106, CONTENT_Y + 5, 6.5, C.dim);
     g.card(142, CONTENT_Y + 6, 60, 5, C.dark); g.card(142, CONTENT_Y + 6, Math.min(60, 60 * used / CAP), 5, used > CAP * 0.92 ? C.red : C.gold);
     g.label(`${money(Math.max(0, CAP - used))} free`, 206, CONTENT_Y + 5, 6.5, C.ink, { bold: true });
-    if (!club) { g.label(c.mode === 'cup' ? 'There is no market at a World Cup: you play with the squad you have' : 'The market opens again when you are back with your club', W / 2, CONTENT_Y + 60, 8, C.dim, { align: 1 }); return; }
+    if (!club) { g.label(c.mode === 'cup' ? 'There is no market at the World Championship: you play with the squad you have' : 'The market opens again when you are back with your club', W / 2, CONTENT_Y + 60, 8, C.dim, { align: 1 }); return; }
     // a new ten, for a price, and only when asked for
     if (this.ask) {
       if (button(game, g, 244, CONTENT_Y + 2, 34, 13, 'Yes', { primary: true, size: 7 })) { this.ask = false; if (rerollMarket(c)) { saveGame(game); this.msg = 'Ten new players are on the market'; this.msgT = 3; } }

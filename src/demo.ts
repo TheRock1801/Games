@@ -6,7 +6,7 @@ import { finishRound, newCareer, proceed, startNextYear, userFixture } from './c
 import { sideFromTeam } from './match/side';
 import { MID } from './match/attack';
 import type { Mode } from './match/match';
-import { ClubScene, CompetitionScene, FixturesScene, MatchCentreScene, OffseasonScene, TableScene, TeamSelectScene, WcPickScene } from './ui/menus';
+import { ClubScene, AboutScene, CompetitionScene, FixturesScene, MatchCentreScene, OffseasonScene, TableScene, TeamSelectScene, WcPickScene } from './ui/menus';
 import { PlayerScene, SquadScene } from './ui/squad';
 import { TrainingScene } from './ui/training';
 import { MarketPlayerScene, MarketScene } from './ui/market';
@@ -27,6 +27,7 @@ export function demo(game: Game, name: string): boolean {
     }
   };
   switch (name) {
+    case 'about': game.go(new AboutScene(game)); return true;
     case 'compete': game.go(new CompetitionScene(game)); return true;
     case 'lineouttop': { const sc2 = new MatchScene(game, sideFromTeam(c.teams.AKL), sideFromTeam(c.teams.SYD), false, 5, () => {}, { title: 'Lineout', start: mm => mm.startLineout(55, 0), onExit: () => {} }); game.go(sc2); return true; }
     case 'goalkick': case 'goalaim': case 'goalfly': {
