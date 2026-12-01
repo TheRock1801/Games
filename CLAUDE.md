@@ -2,7 +2,7 @@
 
 Personal project (Rocky). **Tiny League Simulator** is Tiny Rugby Simulator (`C:/Users/rockyj/try-time`) turned into rugby league. Created overnight on 2026-12-02 from the rugby game at commit 1d1b02b, at Rocky's request ("take what we've built for tiny rugby simulator and adapt it for tiny league simulator where it's the same but rugby league"). Not Harrows work: never use the Harrows git identity, repos or accounts here.
 
-**Path:** `C:/Users/rockyj/tiny-league` · same stack and commands as the rugby game, but the dev server is on **port 5174** (`npx vite --host`), so both games can run at once. Saves use their own keys (`tinyleague.*`), so the two never read each other's careers. Android app ID `tinyleaguesimulator.game`. GitHub: the Games repo, folder `tiny-league-simulator/` (`bash tools/push-github.sh`, which pushes to the `league-pc` branch and merges into main under that folder).
+**Path:** `C:/Users/rockyj/tiny-league` · same stack and commands as the rugby game, but the dev server is on **port 5174** (`npx vite --host`), so both games can run at once. Saves use their own keys (`tinyleague.*`), so the two never read each other's careers. Android app ID `tinyleaguesimulator.game`. GitHub: the Games repo, folder `tiny-league-simulator/` (`bash tools/push-github.sh`, which pushes to the `league-pc` branch and copies it into main under that folder).
 
 **Not yet played by hand at all.** Everything below was built and tested against the bot and the PNG renderer only.
 
