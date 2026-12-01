@@ -1,4 +1,4 @@
-package therugbysimulator.game;
+package tinyrugbysimulator.game;
 
 import android.os.Bundle;
 import android.view.View;

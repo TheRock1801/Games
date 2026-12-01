@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace = "therugbysimulator.game"
+    namespace = "tinyrugbysimulator.game"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "therugbysimulator.game"
+        applicationId "tinyrugbysimulator.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
