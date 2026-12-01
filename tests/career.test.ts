@@ -124,7 +124,7 @@ describe('career', () => {
     expect(capUsed(t)).toBeLessThanOrEqual(CAP);
   });
   it('training and upgrades spend credits', () => {
-    const c = newCareer(8, 'PER'); c.credits = 11; // a training point is 3, the first training-centre level 8
+    const c = newCareer(8, 'PER'); c.credits = 4; // a training point is 1, the first training-centre level 3
     const before = c.teams.PER.roster[9].spd;
     expect(train(c, 9, 'spd')).toBe(true); expect(c.teams.PER.roster[9].spd).toBe(before + 1);
     expect(upgrade(c, 'train')).toBe(true); expect(c.credits).toBe(0); expect(upgrade(c, 'med')).toBe(false);

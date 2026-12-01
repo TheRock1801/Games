@@ -217,7 +217,7 @@ describe('V8', () => {
       for (let f = 0; f < 600 && p.state !== 'done' && !(p.ball.mode === 'held' && p.state === 'live'); f++) { p.step(1 / 30); if (p.att.filter((a, i) => a.x > x0[i] + 3).length >= 4) chased = true; }
       expect(chased).toBe(true);
       n++;
-      if (p.state === 'live' && p.ball.mode === 'held') ours++;
+      if ((p.state === 'live' && p.ball.mode === 'held') || p.state === 'tackle' || p.state === 'ruck') ours++; // caught and tackled straight away is still ours
       if (p.end?.k === 'turnover' && p.end.why === 'short') short++;
     }
     expect(ours).toBeGreaterThan(2);       // a real chance
@@ -371,7 +371,8 @@ describe('V6: depth, momentum and live kicks', () => {
       p.startRuns();
       for (let f = 0; f < 25; f++) p.step(1 / 30);
       p.release(1, seed % 2 ? 0.3 : -0.3, (seed % 5) * 0.12);
-      expect(p.def.every(d => d.v === 0)).toBe(true);                     // the defence starts from a standstill, having to turn
+      // the line starts from a standstill, having to turn; men already running back (the deep men, anyone covering) keep going
+      expect(p.def.filter(d => !d.sweeper && d.st !== 'cover').every(d => d.v === 0)).toBe(true);
       let sawBounce = false, prev = [...p.att, ...p.def].map(o => ({ x: o.x, y: o.y }));
       for (let f = 0; f < 900 && p.state === 'live' && p.ball.mode !== 'held'; f++) {
         const wasKick = p.ball.mode === 'kick';
@@ -382,7 +383,7 @@ describe('V6: depth, momentum and live kicks', () => {
         prev = now;
       }
       if (sawBounce) bounced++;
-      if (p.ball.mode === 'held') ours++; else if (p.ball.mode === 'taken') theirs++;
+      if (p.ball.mode === 'held' || p.state === 'tackle' || p.state === 'ruck') ours++; else if (p.ball.mode === 'taken') theirs++; // caught and tackled straight away is still ours
     }
     expect(bounced).toBeGreaterThan(2);     // many are caught on the full; the rest come down and bounce
     expect(worst).toBeLessThan(0.6);       // nobody is placed under the ball
@@ -444,12 +445,12 @@ describe('V9: careers, credits and the market', () => {
     expect(sim.got).toBeLessThan(won.got);                                  // simulating never pays better than playing
     expect(userFixture(won.c)).not.toBe(null);                              // and a fixture can only be finished once: the next one is a new game
   });
-  it('the market is ten players, one for each position; a refresh costs eight credits and brings ten new ones', () => {
+  it('the market is ten players, one for each position; a refresh costs three credits and brings ten new ones', () => {
     const c = newCareer(6, 'AKL');
     expect(c.market.length).toBe(MARKET_SIZE);
     expect(new Set(c.market.map(p => p.pos)).size).toBe(10);
     expect(Math.max(...c.market.map(p => ovr(p)))).toBeLessThan(89);       // nobody elite in a first season
-    for (const p of c.market) { expect(p.pot).toBeGreaterThanOrEqual(ovr(p)); expect(signFee(p)).toBeGreaterThanOrEqual(2); }
+    for (const p of c.market) { expect(p.pot).toBeGreaterThanOrEqual(ovr(p)); expect(signFee(p)).toBeGreaterThanOrEqual(1); }
     const cheap = [...c.market].sort((a, b) => ovr(a) - ovr(b));
     expect(signFee(cheap[9])).toBeGreaterThan(signFee(cheap[0]));
     const old = c.market.map(p => p.id);

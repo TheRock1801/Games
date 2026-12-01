@@ -63,7 +63,8 @@ const KICKS: Record<KickKind, { arc: number; hang: number; per: number; keep: nu
   box: { arc: 10, hang: 3.4, per: 0, keep: 0.18, wild: 0.8 },
   drive: { arc: 2.6, hang: 0.3, per: 1 / 30, keep: 0.55, wild: 0.45 },   // a set-play kick: low and hard, into space, and it runs on         // hangs long enough to chase
 };
-export interface Tackle { t: number; dur: number; kind: 'front' | 'side' | 'behind'; who: number; by: number; dir: number }
+// drive: metres the carrier pushes the tackler back before they go down (he was driving into contact)
+export interface Tackle { t: number; dur: number; kind: 'front' | 'side' | 'behind'; who: number; by: number; dir: number; drive?: number }
 
 // Running speed in metres per second. Lower both numbers to slow the whole game down.
 // The slope is what separates a winger from a prop: at 94 a man is about 40% quicker than at 60.
@@ -77,7 +78,7 @@ const WING_DEPTH = 2;       // how far behind their line the wingers stand: up w
 const SET_PLAY_DROP = 0.18; // how often a called play ends with one of its own passes dropped
 const STEP_V = 6.2;         // sideways speed of a sidestep
 const STEP_CD = 0.8;        // rest between sidesteps
-const DIVE_T = 0.36;        // how long a tackler is in the air
+const DIVE_T = 0.26;        // how long a tackler is in the air: a short lunge now, not a flying dive
 const DIVE_V = 6.5;         // tackle dive speed, metres per second
 const COMMIT = 2.3;         // a tackler dives from this far out
 const REACH = 0.85;         // tackle contact radius: a tackler has to actually get to him
@@ -582,6 +583,16 @@ export class AttackPlay {
     this.ev.push('step');
   }
 
+  // A quick press on the running side: he gets low and drives into the next tackle (for 1.2 s). Met head
+  // on, he carries the tackler a metre or two before they go down, more for a strong forward with support
+  // close behind him: near the line, that is how a pick-and-go scores. Rocky, 2026-12-01.
+  driveT = 0;
+  drive() {
+    if (this.state !== 'live' || this.ball.mode !== 'held' || this.diveT > 0) return;
+    this.driveT = 1.2; const c = this.att[this.carrier]; c.pose = 'fend'; c.poseT = 1.2;
+    this.ev.push('step');
+  }
+
   // A dive for the line, from close in. It gets under most tackles, but come up short and that is a ruck.
   canDive() { return this.state === 'live' && this.ball.mode === 'held' && this.diveT <= 0 && this.att[this.carrier].x >= FL - TRY_DIVE; }
   dive() {
@@ -593,7 +604,11 @@ export class AttackPlay {
 
   // How close a tackler gets before he leaves his feet. A good one stays up and tracks his man longer;
   // a poor one goes early, and can be run round.
-  private commitAt(d: Def) { return d.sweeper ? 1.35 : clamp(1.45 + (85 - d.tkl) * 0.012, 1.35, Math.min(COMMIT, 1.95)); }
+  // (Since 2026-12-01 they dive far less: they stay up until they are almost on him and wrap him up standing,
+  // see standTackle; a dive is a short lunge from close in, so it misses less.)
+  private commitAt(d: Def) { return d.sweeper ? 0.95 : clamp(1.0 + (85 - d.tkl) * 0.008, 0.95, 1.3); }
+  // Close enough to tackle without leaving his feet.
+  private standTackle(d: Def, dist: number) { return dist < REACH * 1.25 && d.fooled <= 0 && d.stun <= 0; }
 
   private commit(d: Def, ax: number, ay: number) {
     const dx = ax - d.x, dy = ay - d.y, l = Math.hypot(dx, dy) || 1;
@@ -748,7 +763,17 @@ export class AttackPlay {
     this.chip = kk === 'low'; this.box = kk === 'box'; this.kk = kk; this.kicked = true; this.kickX = c.x;
     // the defence has to see it, turn and get going; nobody starts at full pace
     // (the line has to turn round, which T.turnTime stretches; the deep men are already facing it)
-    for (const d of this.def) { d.react = (d.sweeper ? this.rng.range(0.3, 0.6) : this.rng.range(0.5, 0.9) * (this.koLive || this.penLive ? 1 : T.turnTime)) + 0.25 * this.ease; d.v = 0; } // at a kick-off or a kick for touch they are facing it already
+    // A split second: each man eases up and turns, then accelerates back. A man already running back (the
+    // deep men, anyone covering) keeps going without a check. Rocky, 2026-12-01: "it's just a slow down and
+    // then accelerate backwards". (At a kick-off or a kick for touch they are facing it already.)
+    for (const d of this.def) {
+      const back = d.sweeper || d.st === 'cover';
+      // (a kick-off or a kick for touch: they are facing it, but take a moment to read where it is going)
+      d.react = this.koLive || this.penLive ? this.rng.range(0.3, 0.7) + 0.25 * this.ease : back ? 0 : (this.rng.range(0.12, 0.26) * T.turnTime + 0.1 * this.ease);
+      d.v = back ? this.dspd(d) * 0.7 : 0;
+      d.dx = d.react > 0 && !this.koLive && !this.penLive ? this.lineV : 0;
+      if (this.koLive || this.penLive) d.v = 0; // how fast he was coming forward, which he sheds as he turns
+    }
     this.kickEnd = this.resolveKick(c, L);
     // A kick going out on the full flies its whole arc, over the touchline and on into the stand; nobody
     // can play it once it is over the line (contest() ignores a ball outside the field).
@@ -834,6 +859,7 @@ export class AttackPlay {
     if (this.script.length && this.ball.mode === 'held' && this.time - this.goT >= this.script[0].t) { const sc = this.script.shift()!; if (sc.kx !== undefined) this.kickTo(sc.kx, sc.ky!); else this.passTo(sc.to); }
     if (this.stepT > 0) this.stepT -= dt;
     if (this.stepCd > 0) this.stepCd -= dt;
+    if (this.driveT > 0) this.driveT -= dt;
     if (this.slowT > 0) this.slowT -= dt;
     const b = this.ball, rng = this.rng, held = b.mode === 'held';
     const c = this.att[this.carrier];
@@ -843,13 +869,13 @@ export class AttackPlay {
       this.att.forEach((m, i) => this.burn(m, i === this.carrier && !this.poise, dt));
       if (this.runBy !== this.carrier) { this.runBy = this.carrier; this.runM = 0; }
       const tire = this.tireOf(c);
-      const top = this.spd(c) * 0.97 * tire * (this.slowT > 0 ? 0.55 : 1) * (this.poise ? 0.4 : 1);
+      const top = this.spd(c) * 0.97 * tire * (this.slowT > 0 ? 0.55 : 1) * (this.poise ? 0.4 : 1) * (this.driveT > 0 ? 0.85 : 1); // low and driving is a little slower
       c.v = Math.min(top, c.v + this.acc(c) * dt);
       const dr = clamp(this.drift, -1, 1);
       // sideways speed builds quickly rather than instantly, so a drag feels smooth but goes a long way
       // Sideways: a held drag moves him for as long as it is held; a swipe that is let go carries on for
       // a distance set by the swipe. Either way it builds fast but not instantly, so he cannot zigzag for free.
-      const full = this.spd(c) * T.lateralSpeed * tire;
+      const full = Math.min(this.spd(c), mps(74)) * T.lateralSpeed * tire; // the quick men are not quicker across
       if (dr !== 0) this.latGoal = 0;
       const mine = this.lines.get(this.carrier);
       if (dr !== 0 || this.latGoal !== 0) { this.lines.delete(this.carrier); this.heading.delete(this.carrier); } // the player has taken the wheel
@@ -1217,13 +1243,14 @@ export class AttackPlay {
         if (hold && dist < this.commitAt(d)) { const t = dist / (DIVE_V + Math.max(0, this.vx)); this.commit(d, c.x + this.vx * t, c.y + this.vy * t); continue; }
       } else if (d.sweeper && !kicking) {
         if (broken || through || dist < 4.5) { d.st = 'press'; const look = clamp(dist / 9, 0.15, 0.6); tx = tgt.x + this.vx * look * 0.5; ty = tgt.y + (hold ? this.vy * look : 0); sp = top; }
-        else { d.st = 'line'; tx = Math.min(FL - 1, d.x, Math.max(tgt.x + d.deep - 3, d.x - top * dt)); /* never behind his own line */ ty = d.deep >= 12 ? tgt.y * 0.4 + MID * 0.6 : tgt.y * 0.75 + 5; sp = top * 0.7; }
+        else { d.st = 'line'; const want = Math.min(FL - 1, tgt.x + d.deep); tx = d.x > want ? Math.max(want, d.x - top * dt) : Math.min(want, d.x + top * 0.9 * dt); /* back to his depth if he is too close; never behind his own line */ ty = d.deep >= 12 ? tgt.y * 0.4 + MID * 0.6 : tgt.y * 0.75 + 5; sp = top * 0.7; }
       } else if (b.mode === 'kick' || b.mode === 'bounce' || (b.mode === 'loose' && this.kicked)) {
         // A kick over the top. He needs a moment to turn, then gets going at his own acceleration.
         // The sweeper and the two nearest go for the ball; the rest drop back behind it.
-        if (d.react > 0) { d.react -= dt; continue; }
+        if (d.react > 0) { d.react -= dt; d.dx = Math.max(0, d.dx - 8 * dt); d.x -= d.dx * dt; d.anim += dt * 6; continue; } // easing up, turning
         d.st = 'press';
-        d.v = Math.min(top, d.v + this.acc(d) * dt);
+        // a line man has turned round and gets going more slowly than a man already facing the way he runs
+        d.v = Math.min(top, d.v + this.acc(d) * (d.sweeper || this.koLive || this.penLive ? 1 : T.turnAccel) * dt);
         const goes = d.sweeper || kickers.has(i);
         if (i === this.catcher || (goes && b.mode === 'loose')) { this.moveTo(d, tgt.x, tgt.y, d.v, dt); continue; }
         let to = goes ? { x: tgt.x + 3.5, y: clamp(tgt.y + (d.y >= tgt.y ? 4.5 : -4.5), 1, FW - 1) } : { x: Math.max(d.x, tgt.x - 4), y: d.y }; // in support, not under it
@@ -1252,6 +1279,7 @@ export class AttackPlay {
       }
       const dx = tx - d.x, dy = ty - d.y, l = Math.hypot(dx, dy);
       if (l > 0.1) { const s = Math.min(l, sp * dt); d.x += (dx / l) * s; d.y += (dy / l) * s; d.anim += dt * (4 + sp * 1.6); }
+      if (hold && d.st === 'press' && this.standTackle(d, dist)) { if (this.contact(d, i)) return; continue; }
       if (hold && d.st === 'press' && dist < this.commitAt(d)) {
         const t = dist / (DIVE_V + Math.max(0, this.vx));
         this.commit(d, c.x + this.vx * t, c.y + this.vy * t);
@@ -1275,6 +1303,18 @@ export class AttackPlay {
     const c = this.att[this.carrier], rng = this.rng;
     // A dive for the line goes under most tackles.
     if (this.diveT > 0 && rng.chance(0.65 / T.goalLineD)) { d.st = 'miss'; d.t = 1.3; return false; }
+    // Driving into him: no bump-off, but he carries the tackler back before they go down.
+    if (this.driveT > 0 && d.x >= c.x - 0.3) {
+      const fwd = FWDS.includes(c.pos), r = { x: c.x, y: c.y };
+      const support = this.att.filter((m, k) => k !== this.carrier && this.free(m) && m.x < r.x + 0.5 && Math.hypot(m.x - r.x, m.y - r.y) < 3.5).length;
+      const push = clamp((fwd ? 0.9 : 0.4) + (c.str - d.tkl) * 0.03 + Math.min(2, support) * 0.35 + rng.range(-0.3, 0.4), 0.2, 2.6);
+      this.ev.push('tackle'); this.driveT = 0;
+      if (c.x < 0) { this.finish({ k: 'tackled', x: c.x, y: c.y, support, who: this.carrier }); return true; }
+      this.toGround(di, 'front');
+      this.tk!.drive = push; this.tk!.dur = Math.max(this.tk!.dur, 0.5 + push * 0.25);
+      this.flash = push > 1.4 ? 'DRIVING!' : ''; this.flashT = push > 1.4 ? 0.8 : 0;
+      return true;
+    }
     // Strength against the tackler's: a strong runner sometimes bumps him off.
     // Bumping a man off is for strong forwards; a back very rarely does it. The last man makes his tackles.
     const fwd = FWDS.includes(c.pos);
@@ -1305,7 +1345,7 @@ export class AttackPlay {
     const c = this.att[this.carrier], d = by >= 0 ? this.def[by] : null;
     this.state = 'tackle'; this.script = []; this.turns = [];
     this.tk = { t: 0, dur: by >= 0 ? T.tackleTime : 0.35, kind, who: this.carrier, by, dir: d && d.y < c.y ? 1 : -1 };
-    this.stepT = 0; this.diveT = 0; this.drift = 0; this.latGoal = 0; this.poise = false;
+    this.stepT = 0; this.diveT = 0; this.driveT = 0; this.drift = 0; this.latGoal = 0; this.poise = false;
     c.job = 2; c.v = 0;
     const at = this.ord.indexOf(this.carrier);
     if (at >= 0) this.ord.splice(at, 1);
@@ -1363,7 +1403,8 @@ export class AttackPlay {
     const k = Math.min(1, tk.t / tk.dur);
     if (k < 0.7) {
       // front-on he is driven back, from the side he is dragged across, from behind he pitches forward
-      if (tk.kind === 'front') c.x -= 1.1 * dt;
+      if (tk.drive) c.x += (tk.drive / (tk.dur * 0.7)) * dt; // driven forward with the tackler on him
+      else if (tk.kind === 'front') c.x -= 1.1 * dt;
       else if (tk.kind === 'side') { c.x += 0.9 * dt; c.y = clamp(c.y + tk.dir * 0.9 * dt, 0.3, FW - 0.3); }
       else c.x += 1.6 * dt;
     }

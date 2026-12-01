@@ -10,7 +10,7 @@ import { Rng } from '../engine/rng';
 import { MarketScene } from './market';
 import { leagueRounds, standings } from '../career/competition';
 import {
-  FAC_COST, activeComp, easeOf, activeTeamId, finishRound, isWcYear, newCareer, ordinal, pickWc, proceed,
+  CREDIT_SCALE, FAC_COST, activeComp, easeOf, activeTeamId, finishRound, isWcYear, newCareer, ordinal, pickWc, proceed,
   startNextYear, upgrade, userFixture,
 } from '../career/career';
 import { sideFromTeam } from '../match/side';
@@ -28,6 +28,8 @@ export const stageName = (s: string) => STAGES[s] ?? tc(s);
 // Squads are 12, with two centres. For a while they were 10 without them: a save from then gets two
 // centres added to every squad on load, so nothing else about it changes.
 function migrate(c: Career) {
+  // the credit scale was made smaller on 2026-12-01: an older save keeps what it had, in the new money
+  if (!c.credits2) { c.credits = Math.ceil(c.credits / CREDIT_SCALE); c.credits2 = true; c.lastEarn = null; }
   const rng = new Rng((c.nextId * 2654435761) >>> 0);
   for (const t of Object.values(c.teams)) {
     const have = t.roster.filter(p => p.pos === 'CE').length;
@@ -199,14 +201,18 @@ export class EarnScene implements Scene {
     g.card(W / 2 - 110, 14, 220, 152, C.panel); g.rect(W / 2 - 109, 14, 218, 3, C.gold);
     g.label('MATCH COMPLETE', W / 2, 22, 16, C.gold, { align: 1, display: true });
     g.label(`${e.us > e.them ? 'Won' : e.us === e.them ? 'Drew' : 'Lost'} ${e.us} - ${e.them} against ${tc(e.opp)}${e.played ? '' : ' (simulated)'}`, W / 2, 43, 8, C.ink, { align: 1 });
-    const rows: [string, number][] = [[e.played ? 'Match credits' : 'Match credits (simulated)', e.match]];
-    if (e.win) rows.push([e.us > e.them ? 'Win bonus' : 'Draw bonus', e.win]);
+    const rows: [string, number][] = [];
+    if (e.match) rows.push(['Played', e.match]);
+    if (e.win) rows.push([e.us > e.them ? 'Win' : 'Draw', e.win]);
+    if (e.clean) rows.push(['Clean sheet', e.clean]);
+    if (e.bonus) rows.push(['Bonus point: won by 3 tries', e.bonus]);
+    if (!rows.length) rows.push(['Simulated loss', 0]);
     if (e.extra) rows.push(['Title won', e.extra]);
     rows.forEach(([a, n], i) => { g.label(a, W / 2 - 80, 62 + i * 13, 9, C.ink); g.label(`+${n}`, W / 2 + 80, 62 + i * 13, 9, C.ink, { align: 2, bold: true }); });
     const y = 66 + rows.length * 13;
     g.rect(W / 2 - 80, y, 160, 1, C.dim);
     g.label('Total earned', W / 2 - 80, y + 5, 10, C.gold, { bold: true }); g.label(`+${e.total}`, W / 2 + 80, y + 4, 12, C.gold, { align: 2, display: true });
-    g.label(`You now have ${c.credits} credits for the Open Market`, W / 2, y + 24, 7, C.dim, { align: 1 });
+    g.label(`You have ${c.credits} credit${c.credits === 1 ? '' : 's'}`, W / 2, y + 24, 8, C.dim, { align: 1 });
     if (button(game, g, W / 2 - 60, 138, 120, 22, 'Continue', { primary: true, size: 11 })) { c.lastEarn = null; saveGame(game); game.go(this.next()); }
   }
 }

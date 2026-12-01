@@ -34,6 +34,7 @@ interface Touch {
   t0: number;
   id: number; side: 'run' | 'ball'; x0: number; y0: number; x: number; y: number;
   hist: { t: number; x: number; y: number }[]; armed: boolean; last: number;
+  live?: boolean; // the ball was already in hand and running when this touch went down (so a tap is a drive)
 }
 
 // A practice situation instead of a full match: used by the Training Ground and the developer portal.
@@ -137,7 +138,7 @@ export class MatchScene implements Scene {
       const side = e.x < W / 2 ? 'run' : 'ball';
       // one thumb per side: a new touch replaces a stale one
       for (const [id, t] of this.touches) if (t.side === side) this.touches.delete(id);
-      this.touches.set(e.id, { id: e.id, side, x0: e.x, y0: e.y, x: e.x, y: e.y, hist: [{ t: ts, x: e.x, y: e.y }], armed: true, last: 0, t0: this.now });
+      this.touches.set(e.id, { id: e.id, side, x0: e.x, y0: e.y, x: e.x, y: e.y, hist: [{ t: ts, x: e.x, y: e.y }], armed: true, last: 0, t0: this.now, live: p.state === 'live' && p.ball.mode === 'held' });
       // the moment the passing thumb goes down the supporters set off, so the ball is taken at pace
       if (p.state === 'maul') p.playMaul(); // any touch plays it away from the maul, and that same touch carries on
       if (side === 'run') p.run(); else p.startRuns();
@@ -153,6 +154,8 @@ export class MatchScene implements Scene {
       // A swipe that is let go keeps him moving: a short one changes channel, a long one takes him right
       // across. A thumb that was held and steered has already put him where it wanted him.
       const dy = t.y - t.y0;
+      // A quick press on the running side while he is carrying it: he drives into the next tackle
+      if (t.live && this.now - t.t0 < 0.3 && Math.abs(dy) < 4 && Math.abs(t.x - t.x0) < 4) { p.drive(); return; }
       if (this.now - t.t0 < 0.45 && Math.abs(dy) >= SWIPE) p.shift(Math.sign(dy) * Math.min(2.5, Math.max(1, Math.abs(dy) * CARRY)));
       return;
     }
@@ -633,11 +636,14 @@ export class MatchScene implements Scene {
     if (lit) { const pulse = 0.28 + 0.12 * Math.sin(this.now * 5); g.rect(px - 10, far, this.X(x + IG) - px + 10, near - far, C.gold, pulse); g.rect(px - 10, far, this.X(x + IG) - px + 10, 1, C.gold, 0.9); g.rect(px - 10, near - 1, this.X(x + IG) - px + 10, 1, C.gold, 0.9); }
     g.rect(px - 1, far, 3, near - far, edge);
     g.rect(px, far, 1, near - far, white);
-    // the uprights are round: a small disc each, white with a dark rim
+    // the uprights are round and thin: a small disc each, white with a dark rim, and a flag on top
+    // fluttering out with the wind so it reads at a glance
+    const w = this.m.wind, fl = Math.hypot(w.x, w.y) || 1, fx = Math.round((w.x / fl) * 3), fy = Math.round((w.y / fl) * 2);
     const disc = (cy: number) => {
-      for (const [dx, dy, w, h] of [[-1, -2, 3, 1], [-2, -1, 5, 3], [-1, 2, 3, 1]] as const) g.rect(px + dx - 1, cy + dy - 1, w + 2, h + 2, edge);
-      for (const [dx, dy, w, h] of [[-1, -2, 3, 1], [-2, -1, 5, 3], [-1, 2, 3, 1]] as const) g.rect(px + dx, cy + dy, w, h, white);
-      g.rect(px - 1, cy, 3, 1, pad);
+      g.rect(px - 2, cy - 2, 5, 5, edge); g.rect(px - 1, cy - 1, 3, 3, white);
+      const wave = Math.round(Math.sin(this.now * 9 + cy) * 0.6);
+      g.rect(px + 1, cy - 1, 1, 1, C.dark);
+      g.rect(px + 1 + Math.min(0, fx) + (fx > 0 ? 1 : -1), cy - 1 + fy + wave, 3, 2, C.gold);
     };
     disc(far); disc(near);
   }
@@ -831,9 +837,10 @@ export class MatchScene implements Scene {
     const m = this.m, us = m.us, th = this.them, L = this.left, R = this.left + this.vw;
     g.rect(L, 0, this.vw, TOP, C.dark);
     g.rect(L + 4, 3, 5, 8, us.c1); g.rect(L + 4, 6, 5, 2, us.c2);
-    g.label(us.id, L + 12, 3, 7, C.ink, { bold: true }); g.label(String(m.score[0]), L + 30, 0.5, 11, C.gold, { display: true });
+    // team names, never the three-letter codes
+    g.label(us.name, L + 12, 3, 7, C.ink, { bold: true }); g.label(String(m.score[0]), L + 12 + g.tw(us.name, 7, { bold: true }) + 5, 0.5, 11, C.gold, { display: true });
     g.rect(R - 9, 3, 5, 8, th.c1); g.rect(R - 9, 6, 5, 2, th.c2);
-    g.label(th.id, R - 12, 3, 7, C.ink, { bold: true, align: 2 }); g.label(String(m.score[1]), R - 30, 0.5, 11, C.gold, { display: true, align: 2 });
+    g.label(th.name, R - 12, 3, 7, C.ink, { bold: true, align: 2 }); g.label(String(m.score[1]), R - 12 - g.tw(th.name, 7, { bold: true }) - 5, 0.5, 11, C.gold, { display: true, align: 2 });
     const mins = Math.min(80, Math.floor(m.clock / 60)), secs = Math.floor(m.clock % 60);
     g.label(`${m.half === 1 ? '1st' : '2nd'}  ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`, W / 2, 3, 7.5, C.ink, { align: 1, bold: true });
   }
@@ -841,9 +848,8 @@ export class MatchScene implements Scene {
   // Nothing sits over the pitch in open play. Before the ball is played there is the set-play button,
   // and for the first few phases a reminder of what each thumb does.
   private drawControls(g: Gfx, p: AttackPlay) {
-    if (p.state === 'counter') { g.label('Their counterattack', W / 2 - 36, 3.5, 7, C.red, { align: 2 }); return; }
-    g.label(p.att[p.carrier].name, W / 2 - 36, 3.5, 7, C.gold, { align: 2 });
-    g.label(`Phase ${this.m.phase}`, W / 2 + 36, 3.5, 7, C.dim);
+    // (the ball carrier's name and the phase count used to sit in the top bar; the team names are there now)
+    if (p.state === 'counter') return;
     if (p.state === 'maul') {
       if (!HINTS) return;
       const risk = p.maulRisk();
@@ -953,12 +959,13 @@ export class MatchScene implements Scene {
     // the ball, moving along their line as they work it from side to side
     const by = MID + Math.sin(this.now * 1.3) * (FW / 2 - 8);
     g.rect(Math.round(px(ax + 0.2)) - 1, py(by) - 1, 3, 2, '#F4E3B8'); g.frame(Math.round(px(ax + 0.2)) - 2, py(by) - 2, 5, 4, C.dark);
-    g.label('Your line', fx, fy + fh + 3, 6.5, C.dim); g.label(`${tc(th.name)} attacking`, fx + fw, fy + fh + 3, 6.5, C.dim, { align: 2 });
+    g.label(`${tc(us.name)} line`, fx, fy + fh + 3, 6.5, C.dim); g.label(`${tc(th.name)} attacking`, fx + fw, fy + fh + 3, 6.5, C.dim, { align: 2 });
     // the last two things that happened
     const first = Math.max(0, n - 2);
     for (let i = first; i < n; i++) {
       const hot = /TRY|GOAL|3 POINTS|CONVERTED$/.test(s.lines[i]) && !/MISS/.test(s.lines[i]);
-      g.label(tc(s.lines[i]), W / 2, fy + fh + 13 + (i - first) * 11, i === n - 1 ? 9 : 7.5, hot ? C.red : /YOUR|YOU /.test(s.lines[i]) ? C.gold : i === n - 1 ? C.ink : C.dim, { align: 1, bold: i === n - 1 });
+      const good = s.lines[i].includes(us.name.toUpperCase()) && !/TRY TO|PENALISED/.test(s.lines[i]);
+      g.label(tc(s.lines[i]), W / 2, fy + fh + 13 + (i - first) * 11, i === n - 1 ? 9 : 7.5, hot ? C.red : good ? C.gold : i === n - 1 ? C.ink : C.dim, { align: 1, bold: i === n - 1 });
     }
     g.label('Tap to skip', W / 2, 159, 6.5, C.dim, { align: 1 });
   }
@@ -968,7 +975,7 @@ export class MatchScene implements Scene {
     g.card(46, 20, 228, 146, C.dark, 0.95); g.rect(47, 20, 226, 2, C.gold);
     g.label('Full time', W / 2, 27, 9, C.dim, { align: 1, bold: true });
     g.label(won ? 'You win!' : drew ? 'Draw' : 'Defeat', W / 2, 38, 16, won ? C.gold : drew ? C.ink : C.red, { align: 1, display: true });
-    g.label(`${m.us.id}  ${m.score[0]} - ${m.score[1]}  ${this.them.id}`, W / 2, 60, 20, C.ink, { align: 1, display: true });
+    g.label(`${m.us.name}  ${m.score[0]} - ${m.score[1]}  ${this.them.name}`, W / 2, 60, 20, C.ink, { align: 1, display: true });
     if (m.note) g.label(m.note, W / 2, 86, 8, C.gold, { align: 1 });
     g.label(`Tries ${m.tries[0]} - ${m.tries[1]}`, W / 2, 98, 9, C.ink, { align: 1, bold: true });
     g.label(`${Math.round(m.stats.metres)} metres made   ${m.stats.breaks} tacklers beaten   ${m.stats.passes} passes`, W / 2, 112, 7.5, C.dim, { align: 1 });

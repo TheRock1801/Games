@@ -8,10 +8,15 @@ import { advance, newComp, record, simFixture, standings } from './competition';
 export const CAP = 1000, START_YEAR = 2026, SAVE_KEY = 'trytime.save.v1';
 // A World Cup tournament is its own save, apart from the club career.
 export const CUP_KEY = 'trytime.cup.v1';
-export const FAC_COST = { train: [8, 14, 20], med: [6, 10, 14] };
+// Credits are small numbers since 2026-12-01 (Rocky: "less credits ... easier to look at"): a match pays one
+// to four, a good player costs four to eight. Everything kept in the same proportion as before.
+export const FAC_COST = { train: [3, 5, 8], med: [2, 4, 6] };
 // Credits: what a new market costs, what a training point costs, and what matches pay.
-export const REFRESH_COST = 8, TRAIN_COST = 3, MARKET_SIZE = 10;
-export const PAY = { played: 3, simmed: 1, win: 2, simWin: 1, draw: 1, title: 10, season: 5 };
+export const REFRESH_COST = 3, TRAIN_COST = 1, MARKET_SIZE = 10;
+// played: for playing the match yourself (a simulated one pays nothing just for being played). win, draw.
+// clean: they did not score. bonus: you won by three tries or more.
+export const PAY = { played: 1, simmed: 0, win: 1, simWin: 1, draw: 0, clean: 1, bonus: 1, title: 4, season: 2 };
+export const CREDIT_SCALE = 2; // saves from before the change: credits are divided by this, rounded up
 
 function withRng<T>(c: Career, fn: (r: Rng) => T): T {
   const r = new Rng(1); r.s = c.rngS;
@@ -47,7 +52,7 @@ export function newCareer(seed: number, teamId: string, mode: 'career' | 'cup' =
   }
   const c: Career = {
     began: START_YEAR, v: 1, rngS: 1, year: START_YEAR, teamId, wcTeamId: null, stage: 'season',
-    rep: 35, credits: 5, morale: 60, fac: { train: 0, med: 0 }, teams,
+    rep: 35, credits: 2, credits2: true, morale: 60, fac: { train: 0, med: 0 }, teams,
     comps: { south: null as unknown as Comp, north: null as unknown as Comp, world: null },
     market: [], nextId, trophies: [], report: [], offers: [], record: { w: 0, d: 0, l: 0 },
   };
@@ -140,8 +145,10 @@ function userAfter(c: Career, f: Fixture, rng: Rng, played: boolean) {
   if (f.stage !== '') c.rep = clamp(c.rep + 1, 0, 100);
   // Every match pays something, win or lose; playing it yourself pays more than simulating it.
   const match = played ? PAY.played : PAY.simmed, win = us > them ? (played ? PAY.win : PAY.simWin) : us === them ? PAY.draw : 0;
-  c.credits += match + win;
-  c.lastEarn = { played, us, them, opp: c.teams[home ? f.a : f.h].name, match, win, extra: 0, total: match + win };
+  const ourT = home ? f.ht : f.at, theirT = home ? f.at : f.ht;
+  const clean = them === 0 ? PAY.clean : 0, bonus = us > them && ourT - theirT >= 3 ? PAY.bonus : 0;
+  c.credits += match + win + clean + bonus;
+  c.lastEarn = { played, us, them, opp: c.teams[home ? f.a : f.h].name, match, win, clean, bonus, extra: 0, total: match + win + clean + bonus };
   for (const p of c.teams[id].roster) {
     p.cond = clamp(Math.round(p.cond - rng.int(10, 20) * (1.3 - p.sta / 200)), 20, 100);
     if (p.inj === 0 && rng.chance(0.035 * (1 - 0.2 * c.fac.med))) p.inj = rng.int(1, 4);
@@ -304,7 +311,8 @@ export function candidates(c: Career, slot: number): Player[] {
 
 // What it costs to sign a player, in coaching credits, on top of his salary. Better players cost more.
 // Ordinary players are a couple of matches' worth; the best are most of a season's.
-export const signFee = (p: Player) => Math.max(2, Math.round(Math.max(0, ovr(p) - 60) ** 1.6 / 10));
+// About 2 credits for a 70, 5 for an 80, 8 for a 90.
+export const signFee = (p: Player) => Math.max(1, Math.round((ovr(p) - 62) / 3.5));
 
 // The place a market player would take: the weakest man you have in his position.
 export function slotFor(c: Career, p: Player): number {

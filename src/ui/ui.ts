@@ -83,8 +83,9 @@ const LEGS: Record<string, string[]> = {
 };
 // A dive, in three parts: the launch (thrown forward at a slant, arms reaching), the flight (flat out in
 // the air, arms past his head), and the slide (on his front on the grass, arms out to ground the ball).
-const LAUNCH = ['..........ss..', '.........hhs..', '........hhhs..', '........hsse..', '......jjjss...', '.....jjkjj....', '....jjkjjs....', '....JJJJs.....', '...ppp........', '..pps.........', '.sww..........', 'bww...........'];
-const DIVE = ['..........hhh.....', '.......jjkjhhhs.ss', 'bwwsppjjjkjjhssess', 'bww.ppJJJJjjsss...', '........JJ........'];
+const LAUNCH = ['..........ss..', '.........hhss.', '........hhhs..', '.......hhsse..', '......jjjjss..', '.....jjjkjj...', '....jjjkjjs...', '...jjJJJJ.....', '..pppp........', '.ppss.........', 'sww...........', 'bww...........'];
+// (thicker since 2026-12-01: three rows of body, not two)
+const DIVE = ['..........hhhh....', '.....jjjjkjhhhss.s', 'bwwssppp jjkjjhsess'.replace(' ', ''), 'bwwsspppjjkjjjsss.', '.....ppJJJJJJ.....'];
 const SLIDE = ['...........hh.....', 'bwwsppjjjkjjhhss..', 'bwwsppjjjkjjhsesss', '..s...JJJJJ.......'];
 // Low and driving: a tackler hitting at the waist, or a forward bound into a ruck.
 const WRAP = ['............', '.......hhh..', '..jjjjjhhss.', '.jjjkkjjsss.', '.jjjjjjjjsss', '.JJjjjj..ss.', '..pppp......', '..pp.pp.....', '.ss...ss....', '.ww...ww....', 'bb....bb....'];

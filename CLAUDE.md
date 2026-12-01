@@ -71,6 +71,17 @@ Rocky said a rebrand and several match changes "never saved from last time". No 
 - **Legs redone a third time** (Rocky: very skinny, no crossover, a crab walk): two pixels thick, the far leg drawn a shade darker (palette keys P S W B), and a six-frame cycle in which the legs swing past each other (`strikeN plantN crossF strikeF plantF crossN`), the near arm against the near leg.
 - Balance after this (bot, weak squad, no easing): top skill about 2-10, 0.3 tries a match. The bot mostly runs, so a passing player should do better, but this is the hardest it has been; the dials if it is too hard: `runSpeed` back up, `wingSpeed`, `tireLoss`, `ruckReset`, `tackleSuccess`.
 
+## 2026-12-01, fifth brief
+- **Driving into contact** (`drive()`, `driveT`, `Tackle.drive`): a quick press on the running side (under 0.3 s, thumb not moved, ball already in hand) makes the carrier go low for 1.2 s. Met head on, there is no bump-off; he carries the tackler back 0.2 to 2.6 m (forwards more, plus strength, plus up to two supporters within 3.5 m) before the ruck, and over the line it is a try. Banner DRIVING! for a big one.
+- **Tackling**: far fewer dives. Defenders tackle standing when within 1.06 m (`standTackle`); a dive is a short lunge from 0.95 to 1.3 m (`commitAt`, `DIVE_T` 0.26). Dive sprites are thicker. A catcher is often tackled the moment he takes the ball; tests count that as our ball.
+- **Kicked over their heads**: line men ease up and turn for 0.12 to 0.26 s (`T.turnTime` 1, drifting forward as they slow), then pick up speed at half the usual rate (`T.turnAccel` 0.5); deep men and anyone already running back keep going without a check. Kick-offs and kicks for touch: 0.3 to 0.7 s to read it.
+- **Their first five and fullback get back to their depth** in open play (they used to only ever move forward, so they ended up in the line). As a result they field more box kicks.
+- **Wingers** `wingSpeed` 1.3. **The fast men's sideways speed** is capped at an average man's pace (`mps(74)`).
+- **Posts** at kicks at goal: smaller discs with a flag each, fluttering with the wind; a ball off the woodwork pops up 1.2 to 3.2 m and lands somewhere random (`hit.to`, `hit.up`).
+- **Credits are small numbers** (`PAY`, `signFee`, costs in career.ts): played 1, win 1, clean sheet 1, bonus point for winning by three tries or more 1; simulated: win, clean sheet and bonus only; title 4, season 2. Signing about 2 for a 70, 5 for an 80, 8 for a 90; refresh 3; training point 1; facilities 3/5/8 and 2/4/6. Older saves have their credits halved (rounded up) once on load (`credits2` flag, `migrate` in menus.ts).
+- **Team names, not "your/their" or codes**: the scoreboard, half-time and full-time show names; banners and the defence-box ticker name the sides (`WHY(name)` in match.ts; `U`/`O` and `where(x, us, them)` in oppsim.ts). The carrier's name and the phase count are gone from the top bar.
+- **GitHub**: personal account TheRock1801 (the only GitHub login git has saved on this PC; the gh CLI is not installed).
+
 ## Design rules
 - Shapes and sprites are `Gfx.rect` on a 320x180 logical screen. Text is real type via `Gfx.label` (canvas `fillText`); the 3x5 pixel font (`Gfx.pix`) is only for numbers painted on the pitch. In a bare test harness with no `fillText`, labels fall back to the pixel font.
 - Fonts ship in `public/fonts` (Alfa Slab One, Inter, Chakra Petch; all open licence, licences alongside).
