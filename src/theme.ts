@@ -66,17 +66,18 @@ export const THEMES: Theme[] = [
     c: { bg: '#F26B1D', panel: '#D4560F', panel2: '#FF8C42', ink: '#FFFFFF', dim: '#FFE3CC', gold: '#FFE14D', red: '#5B1A8C', green: '#2E9E5B', blue: '#A84300', dark: '#2A1638' },
     pitch: { a: '#5ACB5E', b: '#50BE54', goal: '#44A94A', edge: '#2C7F3B' },
   },
-  { // 8: electric teal: a brighter take on the old teal, yellow to press, orange as the accent
+  { // 8: electric teal with bright orange to press (Rocky's pick, 2026-12-01: "E electric teal but keep the bright orange")
     name: 'Electric teal', sans: SANS_BLOCK, display: 'TTBlock, TTDisplay, sans-serif',
-    c: { bg: '#0E9C9C', panel: '#0B8080', panel2: '#18BABA', ink: '#FFFFFF', dim: '#C9F2F0', gold: '#FFD23F', red: '#FF6B1A', green: '#9BF07A', blue: '#076262', dark: '#0B2B33' },
+    c: { bg: '#0E9C9C', panel: '#0B8080', panel2: '#18BABA', ink: '#FFFFFF', dim: '#C9F2F0', gold: '#FF8A1E', red: '#FF4D6D', green: '#9BF07A', blue: '#076262', dark: '#0B2B33' },
     pitch: { a: '#5ACB5E', b: '#50BE54', goal: '#44A94A', edge: '#2C7F3B' },
   },
 ];
 
 // The live colours and fonts. Code reads C.gold and so on; switching theme rewrites them in place.
-// Starts on the game's chosen theme: bright blue and orange for the Rugby Simulator rebrand (2026-12-01).
+// Starts on the game's chosen theme: electric teal with bright orange (Rocky, 2026-12-01), after
+// bright blue and orange was tried for the Rugby Simulator rebrand the same day and not liked.
 // Teal and orange (theme 1) was Rocky's pick on 2026-11-23, before he asked for brighter colours.
-const START = 4;
+const START = 8;
 export const C: Palette = { ...THEMES[START].c };
 export const PITCH = { ...THEMES[START].pitch };
 export const FONTS = { sans: THEMES[START].sans, display: THEMES[START].display };

@@ -264,7 +264,16 @@ export class AttackPlay {
   private burn(p: { sta: number; gas: number }, hard: boolean, dt: number) {
     p.gas = clamp(p.gas + (hard ? -(0.05 + (100 - p.sta) * 0.0018) * T.staminaUse : 0.045) * dt, 0, 1);
   }
-  private dspd(d: Def) { return this.spd(d) * T.defSpeed * (1 - 0.1 * this.ease); }
+  private dspd(d: Def) { return this.spd(d) * T.defSpeed * (d.wing ? T.wingSpeed : 1) * (1 - 0.1 * this.ease); }
+
+  // A run with the ball tires a man: after about T.tireAfter metres (more for good stamina, less for poor)
+  // he loses pace, up to T.tireLoss of it over the next 22 m. So one man rarely runs the length of the field;
+  // a pass hands it to fresh legs. 1 = fresh, lower = tiring.
+  private runBy = -1; runM = 0;
+  tireOf(c: { sta: number }) {
+    const start = T.tireAfter * clamp(0.75 + (c.sta - 70) / 80, 0.6, 1.25);
+    return 1 - T.tireLoss * clamp((this.runM - start) / 22, 0, 1);
+  }
   // Tackling is sharper or softer inside the defence's own 22, which is what makes tries hard or easy.
   // On their own line it is sharper again: the last few metres are the hardest on the pitch.
   private tkl(x: number) { return T.tackleSuccess * (x > 78 ? T.tryDifficulty : 1) * (x > 92 ? T.goalLineD : 1) * (1 - 0.3 * this.ease); }
@@ -702,7 +711,7 @@ export class AttackPlay {
     if (b.mode === 'pass') this.catches++;
     this.only = -1;
     this.koLive = false; this.penLive = false;
-    this.carrier = i; this.passer = -1; b.mode = 'held'; b.x = r.x; b.y = r.y; b.z = 0;
+    this.carrier = i; this.passer = -1; b.mode = 'held'; b.x = r.x; b.y = r.y; b.z = 0; this.runBy = -1;
     this.vx = r.v; this.vy = 0;
     return false;
   }
@@ -722,12 +731,11 @@ export class AttackPlay {
     // (the line has to turn round, which T.turnTime stretches; the deep men are already facing it)
     for (const d of this.def) { d.react = (d.sweeper ? this.rng.range(0.3, 0.6) : this.rng.range(0.5, 0.9) * (this.koLive || this.penLive ? 1 : T.turnTime)) + 0.25 * this.ease; d.v = 0; } // at a kick-off or a kick for touch they are facing it already
     this.kickEnd = this.resolveKick(c, L);
-    // A kick that is going out on the full is still in the air when it crosses the line: it flies the
-    // first part (cut) of its whole arc, so nobody standing on the touchline plucks it off the grass.
-    let tx = L.x, ty = L.y, cut = 1;
-    if (L.y < 0 || L.y > FW) { const t = ((L.y < 0 ? 0 : FW) - c.y) / (L.y - c.y); tx = c.x + (L.x - c.x) * t; ty = L.y < 0 ? 0 : FW; cut = clamp(t, 0.05, 1); }
+    // A kick going out on the full flies its whole arc, over the touchline and on into the stand; nobody
+    // can play it once it is over the line (contest() ignores a ball outside the field).
+    const tx = L.x, ty = clamp(L.y, -14, FW + 14), cut = 1;
     Object.assign(this.ball, {
-      mode: 'kick', fx: c.x, fy: c.y, tx: Math.min(tx, FL + IG), ty, t: 0, target: -1, dist,
+      mode: 'kick', fx: c.x, fy: c.y, tx: Math.min(tx, FL + IG + 6), ty, t: 0, target: -1, dist,
       dur: (kd.hang + dist * kd.per) * Math.sqrt(T.kickHeight) * cut, high: kd.arc * T.kickHeight, cut,
     });
   }
@@ -783,6 +791,11 @@ export class AttackPlay {
   // A ball that has been spilled or stolen: show it, then blow the whistle.
   private ending(dt: number) {
     const b = this.ball, p = this.pend!;
+    if (b.mode === 'bounce') {
+      // still rolling on over the line
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= 20 * dt;
+      if (b.z <= 0) { b.z = 0; b.vz = Math.max(0, -b.vz * 0.5); b.vx *= 0.8; b.vy *= 0.8; }
+    }
     if (b.mode === 'spill') {
       b.t += dt;
       const k = Math.min(1, b.t / b.dur);
@@ -809,13 +822,15 @@ export class AttackPlay {
     // ball carrier: always runs forward, the thumb only moves him across the field
     if (held) {
       this.att.forEach((m, i) => this.burn(m, i === this.carrier && !this.poise, dt));
-      const top = this.spd(c) * 0.97 * (this.slowT > 0 ? 0.55 : 1) * (this.poise ? 0.4 : 1);
+      if (this.runBy !== this.carrier) { this.runBy = this.carrier; this.runM = 0; }
+      const tire = this.tireOf(c);
+      const top = this.spd(c) * 0.97 * tire * (this.slowT > 0 ? 0.55 : 1) * (this.poise ? 0.4 : 1);
       c.v = Math.min(top, c.v + this.acc(c) * dt);
       const dr = clamp(this.drift, -1, 1);
       // sideways speed builds quickly rather than instantly, so a drag feels smooth but goes a long way
       // Sideways: a held drag moves him for as long as it is held; a swipe that is let go carries on for
       // a distance set by the swipe. Either way it builds fast but not instantly, so he cannot zigzag for free.
-      const full = this.spd(c) * T.lateralSpeed;
+      const full = this.spd(c) * T.lateralSpeed * tire;
       if (dr !== 0) this.latGoal = 0;
       const mine = this.lines.get(this.carrier);
       if (dr !== 0 || this.latGoal !== 0) { this.lines.delete(this.carrier); this.heading.delete(this.carrier); } // the player has taken the wheel
@@ -830,7 +845,7 @@ export class AttackPlay {
       if (this.stepT > 0) { vy = this.stepDir * Math.max(STEP_V, Math.abs(this.lat) + 2); vx *= 0.8; }
       if (this.diveT > 0) { vx = 6.5; vy = 0; } // about a metre and a half, all told
       this.vx = vx; this.vy = vy;
-      c.x += vx * dt; c.y += vy * dt; c.anim += dt * (4 + c.v * 1.6);
+      c.x += vx * dt; c.y += vy * dt; c.anim += dt * (4 + c.v * 1.6); this.runM += Math.hypot(vx, vy) * dt;
       if (c.y < 0 || c.y > FW) { this.finish({ k: 'turnover', x: clamp(c.x, 1, FL - 1), y: clamp(c.y, 0, FW), why: 'touch' }); return; }
       b.x = c.x; b.y = c.y; b.z = 0;
       if (c.x >= FL) { this.state = 'score'; this.scoreT = this.dived && this.diveT > 0 ? 0.5 : 0.55; this.ev.push('good'); return; }
@@ -1011,18 +1026,20 @@ export class AttackPlay {
   }
 
   // A live ball going over a line. Returns true if that ended the play.
+  // It has gone out: it carries on over the line for a moment, then the whistle.
+  private whistle(e: PlayEnd) { this.pend = { e, t: 0.6 }; }
   private outOfPlay(): boolean {
     const b = this.ball;
     if (b.y < 0 || b.y > FW) {
       const edge = b.y < 0 ? 0 : FW;
-      if (b.x >= FL) { this.finish({ k: 'dropout', x: 48 }); return true; }
+      if (b.x >= FL) { this.whistle({ k: 'dropout', x: 48 }); return true; }
       // 50:22: kicked from our own half, bounced, and out inside their 22 is our throw
-      if (this.penLive) this.finish({ k: 'lineoutUs', x: clamp(b.x, 5, 95), y: edge, pen: true });
-      else if (this.kicked && this.kickX < 50 && b.x >= 78) this.finish({ k: 'lineoutUs', x: Math.min(b.x, 95), y: edge });
-      else this.finish({ k: 'turnover', x: clamp(b.x, 1, FL - 1), y: edge, why: 'touch' });
+      if (this.penLive) this.whistle({ k: 'lineoutUs', x: clamp(b.x, 5, 95), y: edge, pen: true });
+      else if (this.kicked && this.kickX < 50 && b.x >= 78) this.whistle({ k: 'lineoutUs', x: Math.min(b.x, 95), y: edge });
+      else this.whistle({ k: 'turnover', x: clamp(b.x, 1, FL - 1), y: edge, why: 'touch' });
       return true;
     }
-    if (b.x > FL + IG) { this.finish({ k: 'dropout', x: 48 }); return true; }
+    if (b.x > FL + IG) { this.whistle({ k: 'dropout', x: 48 }); return true; }
     return false;
   }
 
@@ -1030,6 +1047,7 @@ export class AttackPlay {
   // are for this sort of ball. Returns true if open play has stopped (a knock-on, or they have it).
   private contest(ours: number, theirs: number, air = false): boolean {
     const b = this.ball, reach = air ? 2 : 0.95;
+    if (b.y < 0 || b.y > FW || b.x > FL + IG) return false; // over the line: out of play
     let ai = -1, ad = reach, di = -1, dd = reach;
     this.att.forEach((m, i) => { const q = Math.hypot(m.x - b.x, m.y - b.y); if (this.free(m) && i !== this.passer && q < ad) { ad = q; ai = i; } });
     this.def.forEach((d, i) => { const q = Math.hypot(d.x - b.x, d.y - b.y); if (this.up(d) && !d.off && d.st !== 'dive' && q < dd) { dd = q; di = i; } });
@@ -1257,6 +1275,7 @@ export class AttackPlay {
 
   // The ball carrier goes to ground: by = the tackler, or -1 if he dived short on his own.
   private toGround(by: number, kind: Tackle['kind']) {
+    this.runBy = -1;
     const c = this.att[this.carrier], d = by >= 0 ? this.def[by] : null;
     this.state = 'tackle'; this.script = []; this.turns = [];
     this.tk = { t: 0, dur: by >= 0 ? T.tackleTime : 0.35, kind, who: this.carrier, by, dir: d && d.y < c.y ? 1 : -1 };

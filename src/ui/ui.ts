@@ -55,14 +55,32 @@ const TORSO: Record<string, string[]> = {
   pass: ['..jjjjjjjj..', '.jjjkkkkjjss', '...jjjjjjsss', '...jjjjjj...', '...JJJJJJ...'],
   fend: ['..jjjjjjjj..', '.jjjkkkkjjj.', '.s.jjjjjjsss', '.s.jjjjjj...', '...JJJJJJ...'],
 };
+// A running stride, side on, facing right: contact (front foot strikes), recoil (back heel kicks up),
+// passing (knee driven through), flight (both feet off the ground). Arms swing against the legs.
+const RUN_ARMS: Record<string, string[]> = {
+  A: ['..jjjjjjjj..', '.jjjkkkkjjss', 's.jjjjjjjj..', 's..jjjjjj...', '...JJJJJJ...'],
+  B: ['..jjjjjjjj..', 'ssjjkkkkjjj.', '..jjjjjjjjs.', '...jjjjjj..s', '...JJJJJJ...'],
+  N: ['..jjjjjjjj..', '.jjjkkkkjjj.', '.sjjjjjjjjs.', '..sjjjjjjs..', '...JJJJJJ...'],
+};
+const RUN_LEGS: Record<string, string[]> = {
+  contact: ['...pppppp...', '..ppp..ppp..', '.ss.....ss..', '.ww......ww.', 'ww........ww', 'b.........bb'],
+  recoil: ['...pppppp...', '..ppp.ppp...', '.ss...ss....', 'ww....ww....', 'b.....ww....', '......bbb...'],
+  passing: ['...pppppp...', '....pppppp..', '....ss...ss.', '....ww...ww.', '....ww...bb.', '....bbb.....'],
+  flight: ['...pppppp...', '.pppp..ppp..', 'ss......ss..', 'w........ww.', 'b.........bb', '............'],
+};
+// leaning into the run: the head a pixel ahead of the hips
+const HEAD_LEAN = HEAD.map(r => '.' + r.slice(0, -1));
 const LEGS: Record<string, string[]> = {
   stand: ['...pppppp...', '...pp..pp...', '...ss..ss...', '...ww..ww...', '...ww..ww...', '..bbb..bbb..'],
   mid: ['...pppppp...', '....pppp....', '....ssss....', '....wwww....', '....wwww....', '....bbbbb...'],
   wide: ['...pppppp...', '..ppp..ppp..', '..ss....ss..', '.ww......ww.', '.ww......wwb', 'bb..........'],
   half: ['...pppppp...', '...ppp.ppp..', '...ss...ss..', '..ww....ww..', '..ww....wwb.', '.bb.........'],
 };
-// A flying tackle or a dive for the line: flat out, arms reaching.
-const DIVE = ['...........hhh..', '....jjjjjjjsss.s', 'bwwpppjkkkjjsess', 'bwwpppjjjjjjss.s', '......JJJJJ.....'];
+// A dive, in three parts: the launch (thrown forward at a slant, arms reaching), the flight (flat out in
+// the air, arms past his head), and the slide (on his front on the grass, arms out to ground the ball).
+const LAUNCH = ['..........ss..', '.........hhs..', '........hhhs..', '........hsse..', '......jjjss...', '.....jjkjj....', '....jjkjjs....', '....JJJJs.....', '...ppp........', '..pps.........', '.sww..........', 'bww...........'];
+const DIVE = ['..........hhh.....', '.......jjkjhhhs.ss', 'bwwsppjjjkjjhssess', 'bww.ppJJJJjjsss...', '........JJ........'];
+const SLIDE = ['...........hh.....', 'bwwsppjjjkjjhhss..', 'bwwsppjjjkjjhsesss', '..s...JJJJJ.......'];
 // Low and driving: a tackler hitting at the waist, or a forward bound into a ruck.
 const WRAP = ['............', '.......hhh..', '..jjjjjhhss.', '.jjjkkjjsss.', '.jjjjjjjjsss', '.JJjjjj..ss.', '..pppp......', '..pp.pp.....', '.ss...ss....', '.ww...ww....', 'bb....bb....'];
 // Going over backwards in the tackle.
@@ -89,10 +107,14 @@ function compile(rows: string[]): Spr {
   return { runs, w: rows[0].length, h: rows.length };
 }
 const body = (t: string, l: string) => compile([...HEAD, ...TORSO[t], ...LEGS[l]]);
-const RUN = [body('a', 'wide'), body('n', 'mid'), body('b', 'half'), body('n', 'mid')];
+const stride = (arms: string, legs: string) => compile([...HEAD_LEAN, ...RUN_ARMS[arms], ...RUN_LEGS[legs]]);
+// eight frames, two strides: the arms swap over from one stride to the next
+const RUN = [stride('A', 'contact'), stride('A', 'recoil'), stride('N', 'passing'), stride('B', 'flight'), stride('B', 'contact'), stride('B', 'recoil'), stride('N', 'passing'), stride('A', 'flight')];
+// the body dips as the foot takes the weight and rises in the flight phase
+const RUN_BOB = [0, 1, 0, -1, 0, 1, 0, -1];
 const SPR: Record<string, Spr> = {
   stand: body('n', 'stand'), pass: body('pass', 'half'), fend: body('fend', 'wide'),
-  dive: compile(DIVE), wrap: compile(WRAP), fall: compile(FALL), lie: compile(LIE), kneel: compile(KNEEL),
+  dive: compile(DIVE), launch: compile(LAUNCH), slide: compile(SLIDE), wrap: compile(WRAP), fall: compile(FALL), lie: compile(LIE), kneel: compile(KNEEL),
 };
 
 const shadeMemo = new Map<string, string>();
@@ -103,17 +125,17 @@ function shade(hex: string, k = 0.7) {
   return v;
 }
 
-export type SpritePose = 'stand' | 'run' | 'pass' | 'fend' | 'dive' | 'wrap' | 'fall' | 'lie' | 'kneel';
+export type SpritePose = 'stand' | 'run' | 'pass' | 'fend' | 'launch' | 'dive' | 'slide' | 'wrap' | 'fall' | 'lie' | 'kneel';
 // pat: 0 a band across the chest, 1 hoops, 2 plain
 export interface Kit { c1: string; c2: string; pat?: number }
 
 // Draws a player with his feet at (fx, fy). face 1 looks right, -1 looks left. k scales the sprite.
 export function drawPlayer(g: Gfx, fx: number, fy: number, kit: Kit, skin: number, pose: SpritePose = 'stand', anim = 0, face = 1, k = 1) {
-  const frame = Math.floor(anim) & 3;
+  const frame = Math.floor(anim * 1.6) & 7;
   const sp = pose === 'run' ? RUN[frame] : SPR[pose];
-  const flat = pose === 'dive' || pose === 'lie';
-  const bob = pose === 'run' && (frame & 1) ? -1 : 0;
-  const lift = pose === 'dive' ? 3 : 0;
+  const flat = pose === 'dive' || pose === 'lie' || pose === 'slide';
+  const bob = pose === 'run' ? RUN_BOB[frame] : 0;
+  const lift = pose === 'dive' ? 5 : 0; // in the air: his shadow stays on the grass below him
   const x0 = Math.round(fx) - (sp.w / 2) * k, y0 = Math.round(fy) + (1 - sp.h + bob - lift) * k;
   const sk = SKIN[skin & 3];
   const shorts = colourDist(kit.c2, kit.c1) > 90 ? kit.c2 : lum(kit.c1) > 0.5 ? '#22252b' : '#f4f1de';

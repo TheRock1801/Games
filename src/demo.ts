@@ -11,11 +11,14 @@ import { PlayerScene, SquadScene } from './ui/squad';
 import { TrainingScene } from './ui/training';
 import { MarketPlayerScene, MarketScene } from './ui/market';
 import { CareersScene, EarnScene, MyCareerScene, saveGame } from './ui/menus';
-import { MatchScene } from './ui/matchscene';
+import { MatchScene, TUTORIAL_KEY } from './ui/matchscene';
 
 export function demo(game: Game, name: string): boolean {
   const c = newCareer(2026, 'AKL');
   game.career = c;
+  // the first-match help only shows on the intro demo
+  if (name === 'intro') { game.go(new MatchScene(game, sideFromTeam(c.teams.AKL), sideFromTeam(c.teams.SYD), false, 11, () => {})); return true; }
+  game.store.set(TUTORIAL_KEY, '1');
   const hub = (): Scene => new MatchCentreScene(game);
   const simTo = (stage: string) => {
     let guard = 0;

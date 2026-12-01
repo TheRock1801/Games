@@ -836,3 +836,18 @@ describe('wingers in defence', () => {
     expect(tackled).toBeGreaterThan(n * 0.4);
   });
 });
+
+describe('2026-12-01: lineouts are about throwing it straight', () => {
+  it('85% won dead straight, 50% slightly towards them, a 1 in 5 not-straight call slightly towards our line', () => {
+    const { us, them } = sides();
+    const m = new Match(us, them, new Rng(1));
+    m.startLineout(50, 0);
+    m.lo!.marked = 2; // not the jumper being thrown to
+    expect(1 - m.stealChance(6, 0)).toBeCloseTo(0.85, 2);
+    expect(1 - m.stealChance(6, 0.1)).toBeCloseTo(0.5, 2);
+    expect(m.notStraightChance(0)).toBe(0);
+    expect(m.notStraightChance(0.1)).toBe(0);
+    expect(m.notStraightChance(-0.1)).toBeCloseTo(0.2, 2);
+    expect(m.notStraightChance(-0.2)).toBeGreaterThan(0.5);
+  });
+});

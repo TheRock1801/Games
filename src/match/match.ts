@@ -45,7 +45,10 @@ export const LO_OVER = 16.5;
 export const RUCK_INTRO = 0.85;
 // seconds for the throw to reach the jumper, and for him to tap it down to the halfback
 export const LO_FLY = 0.6, LO_TAP = 0.4;
-export interface Lineout { phase: 'aim' | 'fly'; t: number; dist: number; ang: number; zone: number; won: boolean; marked: number; maxD: number }
+export interface Lineout { phase: 'aim' | 'fly'; t: number; dist: number; ang: number; zone: number; won: boolean; marked: number; maxD: number; crooked?: boolean }
+// The throw has to go in straight. ang is radians off straight, positive towards their line. Dead
+// straight is within LO_STRAIGHT; LO_SLIGHT is "slightly" off (Rocky's numbers are for that much).
+export const LO_STRAIGHT = 0.035, LO_SLIGHT = 0.1;
 
 const HALF = 2400; // game seconds per half
 // How fast the match clock runs against everything that uses it up. 1.25 makes a match a fifth shorter
@@ -227,20 +230,30 @@ export class Match {
     this.sfx.push('good');
   }
 
-  // How risky a throw of this length and angle is. Used for the aiming line's colour as well as the result.
+  // Rocky's lineout (2026-12-01): dead straight is won 85% of the time; slightly towards them, 50%, and less
+  // the further it goes; slightly towards our own line, a one-in-five chance it is called not straight
+  // (scrum to them), more the further it goes. The jumper they are marking is a little harder again.
+  notStraightChance(ang: number): number {
+    const a = -ang;
+    if (a <= LO_STRAIGHT) return 0;
+    return a <= LO_SLIGHT ? 0.2 * (a - LO_STRAIGHT) / (LO_SLIGHT - LO_STRAIGHT) : clamp(0.2 + 5 * (a - LO_SLIGHT), 0, 0.8);
+  }
   stealChance(dist: number, ang: number): number {
     const lo = this.lo!;
     let zone = 0;
     LO_ZONES.forEach((z, i) => { if (Math.abs(dist - z) < Math.abs(dist - LO_ZONES[zone])) zone = i; });
-    const off = Math.abs(dist - LO_ZONES[zone]);
-    return clamp(0.05 + (this.them.pack - this.us.pack) / 400 + [0, 0.03, 0.07][zone] + off * 0.07 + Math.abs(ang) * 0.9 + (zone === lo.marked ? 0.12 : 0), 0.03, 0.75);
+    const a = Math.max(0, ang);
+    const win = a <= LO_STRAIGHT ? 0.85 : a <= LO_SLIGHT ? 0.85 - 0.35 * (a - LO_STRAIGHT) / (LO_SLIGHT - LO_STRAIGHT) : Math.max(0.15, 0.5 - 2.5 * (a - LO_SLIGHT));
+    return clamp(1 - win + (zone === lo.marked ? 0.1 : 0), 0.15, 0.9);
   }
+  // Everything that can go wrong with a throw, for the aiming line's colour.
+  throwRisk(dist: number, ang: number) { return dist > LO_OVER ? 0.3 : this.notStraightChance(ang) + (1 - this.notStraightChance(ang)) * this.stealChance(dist, ang); }
 
   // dist: metres in from touch. ang: radians off straight, positive towards their line.
   throwLine(dist: number, ang: number) {
     const lo = this.lo;
     if (!lo || lo.phase !== 'aim' || this.mode !== 'lineout') return;
-    dist = clamp(dist, 3, lo.maxD); ang = clamp(ang, -0.3, 0.3);
+    dist = clamp(dist, 3, lo.maxD); ang = clamp(ang, -0.25, 0.25);
     if (dist > LO_OVER) {
       // over the back to the backs: a real ball in the air, with everything that can go wrong with one
       this.lo = null; this.mode = 'play';
@@ -250,13 +263,19 @@ export class Match {
     }
     let zone = 0;
     LO_ZONES.forEach((z, i) => { if (Math.abs(dist - z) < Math.abs(dist - LO_ZONES[zone])) zone = i; });
-    Object.assign(lo, { phase: 'fly', t: 0, dist, ang, zone, won: !this.rng.chance(this.stealChance(dist, ang)) });
+    const crooked = this.rng.chance(this.notStraightChance(ang));
+    Object.assign(lo, { phase: 'fly', t: 0, dist, ang, zone, crooked, won: !crooked && !this.rng.chance(this.stealChance(dist, ang)) });
     this.sfx.push('pass');
   }
 
   private endLineout() {
     const lo = this.lo!, s = this.spot;
     this.lo = null;
+    if (lo.crooked) {
+      this.sfx.push('whistle');
+      this.show('NOT STRAIGHT', 'Scrum to them', 1.5, () => { this.spot = { x: s.x, y: s.y < MID ? 15 : FW - 15 }; this.startScrum('them'); });
+      return;
+    }
     if (!lo.won) { this.sfx.push('bad'); this.show('LINEOUT STOLEN', lo.zone === lo.marked ? 'They were waiting for that one' : 'Their jumper got up first', 1.5, () => this.startOpp({ x: s.x, kind: 'turnover' })); return; }
     this.sfx.push('good');
     // off the top to the halfback, who is standing off the line; ball from the back catches the defence flat
