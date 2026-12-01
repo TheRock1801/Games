@@ -1,6 +1,7 @@
 import { Gfx, W, H } from '../engine/gfx';
 import type { Game, Scene } from '../engine/game';
 import { isMuted, setMuted } from '../engine/audio';
+import { APP_VERSION } from '../version';
 import { CLUB_IDS, COMP_NAMES, NATION_IDS, TEAMS, URC_IDS, WC_POOLS } from '../data/teams';
 import type { Career, Comp, Team } from '../career/types';
 import { MAX_CAREERS, careerCards, careerIds, compTitle, deleteCareer, loadCareer, position, saveCareer, seasonNo, type CareerCard } from '../career/saves';
@@ -155,6 +156,7 @@ export class TitleScene implements Scene {
       if (button(game, g, W / 2 + 4, 136, 134, 30, 'NEW CAREER', { size: 11 })) { game.go(this.count >= MAX_CAREERS ? new CareersScene(game, true) : new CompetitionScene(game)); return; }
     } else if (button(game, g, W / 2 - 80, 136, 160, 30, 'NEW CAREER', { primary: true, size: 12 })) { game.go(new CompetitionScene(game)); return; }
     if (button(game, g, W - 60, 168, 54, 10, isMuted() ? 'Sound off' : 'Sound on', { size: 6 })) setMuted(!isMuted());
+    g.label(`v${APP_VERSION}`, g.left + 6, 170, 6, C.dim); // so testers can say which build they have
   }
 }
 

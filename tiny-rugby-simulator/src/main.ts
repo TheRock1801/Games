@@ -1,7 +1,9 @@
 import { Gfx } from './engine/gfx';
 import { Game, type Store } from './engine/game';
-import { unlockAudio } from './engine/audio';
-import { TitleScene } from './ui/menus';
+import { resumeAudio, suspendAudio, unlockAudio } from './engine/audio';
+import { MyCareerScene, TitleScene, route, saveGame } from './ui/menus';
+import { MatchScene } from './ui/matchscene';
+import { Capacitor } from '@capacitor/core';
 import { DEV_KEY, loadDev, useDev } from './config';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -98,10 +100,33 @@ for (const ev of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gestur
   document.addEventListener(ev, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 }
 
+// Switched away from (another app, the screen off): the game stops and goes quiet, and carries on from
+// the same moment when it comes back.
+let paused = false;
+document.addEventListener('visibilitychange', () => {
+  paused = document.hidden;
+  if (paused) suspendAudio(); else { resumeAudio(); last = performance.now(); }
+});
+
+// The Android back button. It never leaves a match by accident; in the menus it goes back to the career's
+// home screen, then to the title; at the title it closes the app.
+if (Capacitor.isNativePlatform()) {
+  void import('@capacitor/app').then(({ App }) => {
+    void App.addListener('backButton', () => {
+      const s = game.scene;
+      if (s instanceof TitleScene) { void App.exitApp(); return; }
+      if (s instanceof MatchScene) return;
+      if (!game.career || s instanceof MyCareerScene) { if (game.career) saveGame(game); game.go(new TitleScene(game)); return; }
+      game.go(route(game));
+    });
+  });
+}
+
 let last = performance.now();
 function loop(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (paused) { requestAnimationFrame(loop); return; }
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   game.frame(dt);

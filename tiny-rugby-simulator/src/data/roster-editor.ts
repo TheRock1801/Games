@@ -2,6 +2,7 @@ import type { Player } from '../career/types';
 import { ovr } from '../career/players';
 import publishedOverrides from './roster-overrides.json';
 import { INTERNATIONAL_NAMES } from './international-names';
+import { SAFE_NAMES } from './safe-names';
 
 // Ported on 2026-12-02 from the "Tiny Rugby Simulator" work in github.com/TheRock1801/games (24 Nov),
 // adapted to this version's five stored attributes (speed, strength, handling, kicking, stamina).
@@ -26,7 +27,7 @@ export function rangeOf(key: string): [number, number] {
 // Gives a newly created squad its real-name placeholders (World Cup nations), then any published and
 // draft character edits on top.
 export function populateRoster(teamId: string, roster: Player[]): void {
-  const names = INTERNATIONAL_NAMES[teamId];
+  const names = SAFE_NAMES ? undefined : INTERNATIONAL_NAMES[teamId]; // real players only on the dev server
   const published = (publishedOverrides as RosterOverrides)[teamId] ?? {};
   const draft = import.meta.env?.DEV ? draftOverrides[teamId] ?? {} : {};
   for (let i = 0; i < roster.length; i++) {

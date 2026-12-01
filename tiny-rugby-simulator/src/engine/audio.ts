@@ -9,6 +9,10 @@ export function unlockAudio() {
   try { ac = new AC(); } catch { ac = null; }
 }
 
+// The app is in the background (switched away, screen off): silence until it is back.
+export function suspendAudio() { try { void ac?.suspend(); } catch { /* not supported */ } }
+export function resumeAudio() { try { void ac?.resume(); } catch { /* not supported */ } }
+
 export function setMuted(m: boolean) { muted = m; }
 export function isMuted() { return muted; }
 

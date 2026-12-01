@@ -20,10 +20,12 @@ export const PREMIUM_PRICE = 'NZ$3.99';
 
 export interface PlayHost { store: Store; career: Career | null }
 
-// Play 1 is everybody's. Plays 2 to 5 are planned as a one-off purchase. Nothing is sold yet: the
-// entitlement is just a stored flag, and a development build always has it so the feature can be tested.
+// Plays 2 to 5 were planned as a one-off purchase. There is no payment code, so a release build would have
+// locked them for ever; for version 1 every play is free (decided 2026-12-02). To sell them later: Google Play
+// Billing, then make this read the purchase again (FREE_PLAYS = false).
+const FREE_PLAYS = true;
 export function isPremium(store: Store): boolean {
-  return store.get(PREMIUM_KEY) === '1' || !!(import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
+  return FREE_PLAYS || store.get(PREMIUM_KEY) === '1' || !!(import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
 }
 
 // The standard shape: four men either side of the ball in a staggered line, one sitting deep behind it.
