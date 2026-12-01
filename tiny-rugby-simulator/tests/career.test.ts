@@ -98,7 +98,7 @@ describe('career', () => {
     expect(c.year).toBe(START_YEAR + 9);
     for (const t of Object.values(c.teams)) {
       expect(t.roster.length).toBe(12);
-      for (const p of t.roster) for (const k of ['sta', 'hnd', 'pas', 'kck', 'tkl', 'age', 'salary'] as const) expect(Number.isFinite(p[k])).toBe(true);
+      for (const p of t.roster) for (const k of ['spd', 'str', 'hnd', 'kck', 'sta', 'age', 'salary'] as const) expect(Number.isFinite(p[k])).toBe(true);
     }
     expect(JSON.parse(JSON.stringify(c))).toEqual(c);
   });
@@ -124,9 +124,9 @@ describe('career', () => {
     expect(capUsed(t)).toBeLessThanOrEqual(CAP);
   });
   it('training and upgrades spend credits', () => {
-    const c = newCareer(8, 'PER'); c.credits = 11; // a training point is 3, the first training-centre level 8
-    const before = c.teams.PER.roster[9].hnd;
-    expect(train(c, 9, 'hnd')).toBe(true); expect(c.teams.PER.roster[9].hnd).toBe(before + 1);
+    const c = newCareer(8, 'PER'); c.credits = 4; // a training point is 1, the first training-centre level 3
+    const before = c.teams.PER.roster[9].spd;
+    expect(train(c, 9, 'spd')).toBe(true); expect(c.teams.PER.roster[9].spd).toBe(before + 1);
     expect(upgrade(c, 'train')).toBe(true); expect(c.credits).toBe(0); expect(upgrade(c, 'med')).toBe(false);
   });
 });

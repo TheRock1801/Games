@@ -34,8 +34,15 @@ export interface GoalAim { x: number; y: number; arc: number; dist: number }
 export interface PlaceKick {
   phase: 'wait' | 'aim' | 'fly' | 'over'; kind: 'pen' | 'conv'; from: { x: number; y: number };
   t: number; dur: number; to: { x: number; y: number }; drift: { x: number; y: number }; arc: number;
-  cx: number; cy: number; canAnim: number; good: boolean; result: 'good' | 'wide' | 'short' | 'charged' | '';
+  cx: number; cy: number; canAnim: number; good: boolean; result: 'good' | 'wide' | 'short' | 'charged' | 'post' | 'postin' | '';
+  // It struck an upright or the crossbar: when (seconds into the flight), where, which way it went, and
+  // how long the flight would have been without it.
+  // to: where it ends up relative to where it struck (random each time), up: how high it pops off.
+  hit?: { t: number; at: { x: number; y: number; z: number }; good: boolean; side: number; bar: boolean; dur0: number; to: { x: number; y: number }; up: number };
 }
+// The uprights, seen from above, are this thick (radius in metres, counting the ball's own size).
+export const POST_R = 0.32;
+const DEFLECT = 0.95; // seconds the ball takes to come off the woodwork
 
 // A lineout throw. Jumpers stand 5 to 15 m in from touch; the three targets are the front, middle and back.
 export const LO_ZONES = LO_SPOTS, LO_NAMES = ['Front', 'Middle', 'Back'];
@@ -45,18 +52,22 @@ export const LO_OVER = 16.5;
 export const RUCK_INTRO = 0.85;
 // seconds for the throw to reach the jumper, and for him to tap it down to the halfback
 export const LO_FLY = 0.6, LO_TAP = 0.4;
-export interface Lineout { phase: 'aim' | 'fly'; t: number; dist: number; ang: number; zone: number; won: boolean; marked: number; maxD: number }
+export interface Lineout { phase: 'aim' | 'fly'; t: number; dist: number; ang: number; zone: number; won: boolean; marked: number; maxD: number; crooked?: boolean }
+// The throw has to go in straight. ang is radians off straight, positive towards their line. Dead
+// straight is within LO_STRAIGHT; LO_SLIGHT is "slightly" off (Rocky's numbers are for that much).
+export const LO_STRAIGHT = 0.035, LO_SLIGHT = 0.1;
 
 const HALF = 2400; // game seconds per half
 // How fast the match clock runs against everything that uses it up. 1.25 makes a match a fifth shorter
 // to play while the scoreboard still counts to 80 minutes.
 const CLOCK_RATE = 1.25;
 const GAINLINE = 2; // tackled less than this many metres past the last ruck: the ball is at risk
-const WHY: Record<string, [string, string]> = {
-  knockon: ['KNOCK ON', 'Scrum to them'], intercept: ['INTERCEPTED', ''], touch: ['INTO TOUCH', 'Their lineout'],
-  kick: ['KICK FIELDED', 'Their ball'], charged: ['CHARGED DOWN', ''], stripped: ['LOST IN THE TACKLE', 'Scrum to them'],
-  loose: ['LOOSE BALL', 'They got to it first'], short: ['NOT TEN METRES', 'Their scrum on halfway'], maul: ['MAUL HELD UP', 'They stopped the drive. Their ball'], ruck: ['TURNOVER', 'Ball stolen at the ruck'], holding: ['PENALTY AGAINST', 'Holding on at the ruck'],
-};
+// What a turnover is called, and what follows, naming the other side (O).
+const WHY = (O: string): Record<string, [string, string]> => ({
+  knockon: ['KNOCK ON', `Scrum to ${O}`], intercept: ['INTERCEPTED', ''], touch: ['INTO TOUCH', `${O} lineout`],
+  kick: ['KICK FIELDED', `${O} ball`], charged: ['CHARGED DOWN', ''], stripped: ['LOST IN THE TACKLE', `Scrum to ${O}`],
+  loose: ['LOOSE BALL', `${O} got to it first`], short: ['NOT TEN METRES', `${O} scrum on halfway`], maul: ['MAUL HELD UP', `${O} stopped the drive`], ruck: ['TURNOVER', 'Ball stolen at the ruck'], holding: ['PENALTY AGAINST', 'Holding on at the ruck'],
+});
 
 export class Match {
   score = [0, 0]; tries = [0, 0];
@@ -64,7 +75,7 @@ export class Match {
   mode: Mode = 'banner';
   play: AttackPlay | null = null;
   timing: Timing | null = null; timingKind: 'ruck' = 'ruck'; private holdT = 0;
-  lo: Lineout | null = null; scrumT = 0;
+  lo: Lineout | null = null;
   scrumFeed: 'us' | 'them' = 'us'; // whose put-in the scrum is
   tkick: LongKick | null = null;   // a penalty kick for touch
   ruckIntro = 0;                   // seconds of the CONTESTED call still to run
@@ -89,7 +100,7 @@ export class Match {
       const roll = rng.next(), force = roll < 0.5 ? rng.range(0.5, 1.6) : roll < 0.9 ? rng.range(1.6, 3) : rng.range(3, 4.6), dir = rng.range(0, Math.PI * 2);
       this.wind = { x: Math.cos(dir) * force, y: Math.sin(dir) * force };
     }
-    this.show(`${us.name} v ${them.name}`, this.firstRecv === 0 ? 'You receive the kick-off' : 'You kick off', 2.2, () => this.kickoff(this.firstRecv));
+    this.show(`${us.name} v ${them.name}`, this.firstRecv === 0 ? `${them.name} kick off` : `${us.name} kick off`, 2.2, () => this.kickoff(this.firstRecv));
   }
 
   get done() { return this.mode === 'fulltime'; }
@@ -105,7 +116,7 @@ export class Match {
     if (this.clock < HALF * this.half) return false;
     if (this.half === 1) {
       this.half = 2; this.clock = HALF; this.sfx.push('whistle');
-      this.show('HALF TIME', `${this.us.id} ${this.score[0]} - ${this.score[1]} ${this.them.id}`, 2.5, () => this.kickoff(this.firstRecv === 0 ? 1 : 0));
+      this.show('HALF TIME', `${this.us.name} ${this.score[0]} - ${this.score[1]} ${this.them.name}`, 2.5, () => this.kickoff(this.firstRecv === 0 ? 1 : 0));
     } else this.fulltime();
     return true;
   }
@@ -137,6 +148,14 @@ export class Match {
 
   private ourBall(cfg: StartCfg) { if (!this.clockCheck()) this.startPlay(cfg); }
 
+  // Their 22 drop-out: kicked long from their 22, it comes down around ours and has to be caught. Missing
+  // a drop goal or kicking dead hands them this, so it costs us a lot of ground.
+  dropOut() {
+    if (this.clockCheck()) return;
+    this.startPlay({ x: this.rng.range(19, 27), y: this.rng.range(FW * 0.2, FW * 0.8), kind: 'open' });
+    this.play!.receiveKick(78, MID, 'dropout');
+  }
+
   // A fresh passage of play from a restart. Once it is going, tackles and rucks happen inside it:
   // the same players carry on from where they are until we score or lose the ball.
   startPlay(cfg: StartCfg, mode: Mode = 'play') {
@@ -150,7 +169,7 @@ export class Match {
 
   private startOpp(st: OppStart) {
     if (this.clockCheck()) return;
-    this.sim = simOpp(st, { name: this.them.name, att: this.them.att, def: this.us.def, kick: this.them.kick }, this.rng);
+    this.sim = simOpp(st, { us: this.us.name, name: this.them.name, att: this.them.att, def: this.us.def, kick: this.them.kick }, this.rng);
     this.simT = 0; this.mode = 'oppsim';
   }
 
@@ -175,29 +194,27 @@ export class Match {
   // ball comes out. The side feeding it nearly always wins it.
   startScrum(feed: 'us' | 'them' = 'us') {
     if (this.clockCheck()) return;
-    this.clock += 60; this.scrumT = 1.9; this.scrumFeed = feed;
+    this.clock += 60; this.scrumFeed = feed;
     const s = this.spot;
     // the players who will play the next phase are the ones in the scrum: nothing is reset when it ends
     this.startPlay({ x: s.x, y: clamp(s.y, 6, FW - 6), kind: 'scrum', set: true }, 'scrum');
-    if (feed === 'them') {
-      // their halfback puts it in, from their side of the scrum; ours stands off
-      const p = this.play!, r0 = p.ruck!, nine = p.att[p.carrier];
-      const i = p.def.findIndex(d => !d.bound && !d.sweeper && d.stun < 1e8);
-      if (i >= 0) { p.def[i].x = r0.x - 0.2; p.def[i].y = r0.y + 2.6; this.feeder = i; }
-      nine.x -= 2.5; nine.y -= 2;
-    }
+    // The put-in is played out: the halfback rolls it in and runs round behind his pack, then a wait of
+    // two seconds, then the ball comes out on our side or the match says the scrum was lost.
+    const p = this.play!;
+    p.feedScrum(feed);
+    this.feeder = p.scrumAnim?.feeder ?? -1;
   }
 
   private endScrum() {
     const rng = this.rng, s = this.spot, edge = (this.us.pack - this.them.pack) / 300;
     if (this.scrumFeed === 'them') {
       // their put-in: they nearly always keep it, but a stronger pack can take one against the head
-      if (rng.chance(clamp(0.07 + edge * 1.5, 0.02, 0.2))) { this.sfx.push('good'); this.show('AGAINST THE HEAD!', 'Your pack wins their scrum', 1.3, () => { this.play!.releaseSet(true); this.mode = 'play'; }); return; }
+      if (rng.chance(clamp(0.07 + edge * 1.5, 0.02, 0.2))) { this.sfx.push('good'); this.show('AGAINST THE HEAD!', `${this.us.name} win ${this.them.name}' scrum`, 1.3, () => { this.play!.releaseSet(true); this.mode = 'play'; }); return; }
       this.startOpp({ x: s.x, kind: 'scrum' });
       return;
     }
-    if (rng.chance(clamp(0.05 - edge, 0.02, 0.15))) { this.show('SCRUM LOST', 'Their pack drove you off the ball', 1.6, () => this.startOpp({ x: s.x, kind: 'turnover' })); return; }
-    if (rng.chance(clamp(0.05 + edge, 0.01, 0.15))) { this.show('SCRUM PENALTY', 'Your pack wins it', 1.4, () => this.penaltyMenu()); return; }
+    if (rng.chance(clamp(0.05 - edge, 0.02, 0.15))) { this.show('SCRUM LOST', `${this.them.name} drove ${this.us.name} off the ball`, 1.6, () => this.startOpp({ x: s.x, kind: 'turnover' })); return; }
+    if (rng.chance(clamp(0.05 + edge, 0.01, 0.15))) { this.show('SCRUM PENALTY', `To ${this.us.name}`, 1.4, () => this.penaltyMenu()); return; }
     this.play!.releaseSet();
     this.mode = 'play';
   }
@@ -221,20 +238,30 @@ export class Match {
     this.sfx.push('good');
   }
 
-  // How risky a throw of this length and angle is. Used for the aiming line's colour as well as the result.
+  // Rocky's lineout (2026-12-01): dead straight is won 85% of the time; slightly towards them, 50%, and less
+  // the further it goes; slightly towards our own line, a one-in-five chance it is called not straight
+  // (scrum to them), more the further it goes. The jumper they are marking is a little harder again.
+  notStraightChance(ang: number): number {
+    const a = -ang;
+    if (a <= LO_STRAIGHT) return 0;
+    return a <= LO_SLIGHT ? 0.2 * (a - LO_STRAIGHT) / (LO_SLIGHT - LO_STRAIGHT) : clamp(0.2 + 5 * (a - LO_SLIGHT), 0, 0.8);
+  }
   stealChance(dist: number, ang: number): number {
     const lo = this.lo!;
     let zone = 0;
     LO_ZONES.forEach((z, i) => { if (Math.abs(dist - z) < Math.abs(dist - LO_ZONES[zone])) zone = i; });
-    const off = Math.abs(dist - LO_ZONES[zone]);
-    return clamp(0.05 + (this.them.pack - this.us.pack) / 400 + [0, 0.03, 0.07][zone] + off * 0.07 + Math.abs(ang) * 0.9 + (zone === lo.marked ? 0.12 : 0), 0.03, 0.75);
+    const a = Math.max(0, ang);
+    const win = a <= LO_STRAIGHT ? 0.85 : a <= LO_SLIGHT ? 0.85 - 0.35 * (a - LO_STRAIGHT) / (LO_SLIGHT - LO_STRAIGHT) : Math.max(0.15, 0.5 - 2.5 * (a - LO_SLIGHT));
+    return clamp(1 - win + (zone === lo.marked ? 0.1 : 0), 0.15, 0.9);
   }
+  // Everything that can go wrong with a throw, for the aiming line's colour.
+  throwRisk(dist: number, ang: number) { return dist > LO_OVER ? 0.3 : this.notStraightChance(ang) + (1 - this.notStraightChance(ang)) * this.stealChance(dist, ang); }
 
   // dist: metres in from touch. ang: radians off straight, positive towards their line.
   throwLine(dist: number, ang: number) {
     const lo = this.lo;
     if (!lo || lo.phase !== 'aim' || this.mode !== 'lineout') return;
-    dist = clamp(dist, 3, lo.maxD); ang = clamp(ang, -0.3, 0.3);
+    dist = clamp(dist, 3, lo.maxD); ang = clamp(ang, -0.25, 0.25);
     if (dist > LO_OVER) {
       // over the back to the backs: a real ball in the air, with everything that can go wrong with one
       this.lo = null; this.mode = 'play';
@@ -244,14 +271,20 @@ export class Match {
     }
     let zone = 0;
     LO_ZONES.forEach((z, i) => { if (Math.abs(dist - z) < Math.abs(dist - LO_ZONES[zone])) zone = i; });
-    Object.assign(lo, { phase: 'fly', t: 0, dist, ang, zone, won: !this.rng.chance(this.stealChance(dist, ang)) });
+    const crooked = this.rng.chance(this.notStraightChance(ang));
+    Object.assign(lo, { phase: 'fly', t: 0, dist, ang, zone, crooked, won: !crooked && !this.rng.chance(this.stealChance(dist, ang)) });
     this.sfx.push('pass');
   }
 
   private endLineout() {
     const lo = this.lo!, s = this.spot;
     this.lo = null;
-    if (!lo.won) { this.sfx.push('bad'); this.show('LINEOUT STOLEN', lo.zone === lo.marked ? 'They were waiting for that one' : 'Their jumper got up first', 1.5, () => this.startOpp({ x: s.x, kind: 'turnover' })); return; }
+    if (lo.crooked) {
+      this.sfx.push('whistle');
+      this.show('NOT STRAIGHT', `Scrum to ${this.them.name}`, 1.5, () => { this.spot = { x: s.x, y: s.y < MID ? 15 : FW - 15 }; this.startScrum('them'); });
+      return;
+    }
+    if (!lo.won) { this.sfx.push('bad'); this.show('LINEOUT STOLEN', lo.zone === lo.marked ? `${this.them.name} were waiting for that one` : `${this.them.name} got up first`, 1.5, () => this.startOpp({ x: s.x, kind: 'turnover' })); return; }
     this.sfx.push('good');
     // off the top to the halfback, who is standing off the line; ball from the back catches the defence flat
     // more often than not the forwards close round the catcher and drive it
@@ -289,7 +322,15 @@ export class Match {
 
   // The position of a place kick part-way through its flight (f from 0 to 1): the aimed line, bent by the wind.
   flightAt(k: PlaceKick, f: number) {
-    return { x: k.from.x + (k.to.x - k.from.x) * f + k.drift.x * f * f, y: k.from.y + (k.to.y - k.from.y) * f + k.drift.y * f * f, z: Math.sin(f * Math.PI) * k.arc };
+    const h = k.hit;
+    if (h && f * k.dur > h.t) {
+      // off the woodwork: in (on over the bar, or across between the posts) or away (back out and down)
+      const u = Math.min(1, (f * k.dur - h.t) / DEFLECT), a = h.at;
+      // a real bounce: it pops up off the woodwork and lands somewhere different every time
+      return { x: a.x + h.to.x * u, y: a.y + h.to.y * u, z: Math.max(0, a.z * (1 - u) * (h.good ? 1 : 0.6) + Math.sin(u * Math.PI) * h.up) };
+    }
+    const g = h ? (f * k.dur) / h.dur0 : f;
+    return { x: k.from.x + (k.to.x - k.from.x) * g + k.drift.x * g * g, y: k.from.y + (k.to.y - k.from.y) * g + k.drift.y * g * g, z: Math.sin(g * Math.PI) * k.arc };
   }
 
   kickGoal(ax: number, ay: number, power: number) {
@@ -301,36 +342,43 @@ export class Match {
     if (!a) return;
     const dur = 0.9 + a.dist / 26;
     Object.assign(k, { phase: 'fly', t: 0, dur, to: { x: a.x, y: a.y }, arc: a.arc, drift: { x: this.wind.x * dur * WIND_PUSH, y: this.wind.y * dur * WIND_PUSH } });
-    // Score at the exact intersection with the goal line. Sampling 1/80 of a flight could
-    // call a ball WIDE even when it visibly travelled just inside an upright.
-    const crossing = () => {
-      if (this.flightAt(k, 1).x < FL || k.from.x >= FL) return null;
-      let lo = 0, hi = 1;
-      for (let i = 0; i < 28; i++) {
-        const mid = (lo + hi) / 2;
-        if (this.flightAt(k, mid).x < FL) lo = mid; else hi = mid;
+    // good if it crosses the goal line between the posts and above the bar
+    k.result = 'short'; k.good = false; k.hit = undefined;
+    for (let i = 1; i <= 80; i++) {
+      const p = this.flightAt(k, i / 80);
+      if (p.x < FL) continue;
+      const dy = Math.abs(p.y - MID), side = p.y < MID ? -1 : 1;
+      // Hits an upright (anywhere up it: they are tall) or the crossbar. Then it can go in or bounce away,
+      // more likely in when it struck the inside of the post or the top of the bar.
+      const upright = Math.abs(dy - POST) < POST_R, bar = dy < POST && Math.abs(p.z - 3) < 0.25;
+      if (upright || bar) {
+        const good = this.rng.chance(upright ? (dy < POST ? 0.55 : 0.25) : p.z >= 3 ? 0.65 : 0.35);
+        const r = this.rng, back = good ? r.range(2, 8) : -r.range(3, 10);
+        // in: on through (inwards off a post); away: back into the field and out to the side, or straight down
+        const across = upright ? (good ? -side * r.range(0.5, 2.5) : side * r.range(-1, 5)) : r.range(-2, 2);
+        k.hit = { t: k.dur * i / 80, at: p, good, side, bar: !upright, dur0: k.dur, to: { x: back, y: across }, up: r.range(1.2, 3.2) };
+        k.dur = k.hit.t + DEFLECT;
+        k.result = good ? 'postin' : 'post'; k.good = good;
+        break;
       }
-      const f = (lo + hi) / 2;
-      return { f, p: this.flightAt(k, f) };
-    };
-    let crossed = crossing();
-    if (crossed && k.to.x < FL + 10 && k.to.x > k.from.x + 1) {
-      // Continue the visible flight past the posts without changing the actual crossing point.
-      const { f, p } = crossed, sc = (FL + 10 - k.from.x) / (k.to.x - k.from.x);
-      k.to = { x: k.from.x + (k.to.x - k.from.x) * sc, y: k.from.y + (k.to.y - k.from.y) * sc };
-      k.dur *= sc;
-      k.drift = { x: k.drift.x * sc * sc, y: k.drift.y * sc * sc };
-      k.arc = p.z / Math.max(0.08, Math.sin(Math.PI * f / sc));
-      crossed = crossing(); // judge the same geometry that will actually be drawn
+      k.result = dy < POST && p.z >= 3 ? 'good' : p.z < 3 && dy < POST ? 'short' : 'wide';
+      k.good = k.result === 'good';
+      // It is seen to go over: the flight carries on well past the posts instead of stopping at the line.
+      // Stretched along its own line, so it crosses the goal line exactly where and as high as it did.
+      const far = FL + 10;
+      if (k.to.x < far && k.to.x > k.from.x + 1) {
+        const sc = (far - k.from.x) / (k.to.x - k.from.x), f0 = i / 80;
+        k.to = { x: k.from.x + (k.to.x - k.from.x) * sc, y: k.from.y + (k.to.y - k.from.y) * sc };
+        k.dur *= sc; k.drift = { x: k.drift.x * sc * sc, y: k.drift.y * sc * sc };
+        k.arc = Math.max(k.arc, p.z / Math.max(0.2, Math.sin(Math.PI * f0 / sc)));
+      }
+      break;
     }
-    if (!crossed) k.result = 'short';
-    else {
-      const { y, z } = crossed.p;
-      k.result = Math.abs(y - MID) >= POST ? 'wide' : z < 3 ? 'short' : 'good';
-    }
-    k.good = k.result === 'good';
     this.sfx.push('kick');
   }
+
+  // 1 for a kick from in front of the posts, rising to 1.2 for one from beyond 15 m in from the posts' line.
+  chargeBoost(y: number) { return 1 + 0.2 * clamp((Math.abs(y - MID) - 8) / 7, 0, 1); }
 
   // Menu choice for penalties and lineouts.
   choose(i: number) {
@@ -423,8 +471,8 @@ export class Match {
     // a penalty that finds touch, on the full or off a bounce, is our throw where it went out
     if (k.out && !k.dead) { this.sfx.push('good'); this.startLineout(clamp(k.end.x, 5, 95), k.end.y); return; }
     this.sfx.push('bad');
-    if (k.dead) this.show('BALL DEAD', 'Kicked too long. Their drop-out', 1.6, () => this.startOpp({ x: 78, kind: 'kick' }));
-    else this.show('MISSED TOUCH', 'The kick stayed in play. Their ball', 1.6, () => this.startOpp({ x: clamp(k.end.x, 1, 99), kind: 'kick' }));
+    if (k.dead) this.show('BALL DEAD', `Kicked too long. ${this.them.name} drop out`, 1.6, () => this.startOpp({ x: 78, kind: 'kick' }));
+    else this.show('MISSED TOUCH', `The kick stayed in play. ${this.them.name} ball`, 1.6, () => this.startOpp({ x: clamp(k.end.x, 1, 99), kind: 'kick' }));
   }
 
   // A press anywhere: timing games and place kicks react on touch down.
@@ -460,7 +508,12 @@ export class Match {
       }
       case 'play': case 'ruck': this.runPlay(dt * T.gameSpeed); break;
       case 'touchkick': if (this.stepLong(this.tkick!, dt)) this.endTouchKick(); break;
-      case 'scrum': this.scrumT -= dt; if (this.scrumT <= 0) this.endScrum(); break;
+      case 'scrum': {
+        const p = this.play!;
+        p.step(dt);
+        if (!p.scrumAnim || p.scrumAnim.ready) this.endScrum();
+        break;
+      }
       case 'lineout': {
         const lo = this.lo!;
         if (lo.phase === 'fly') { lo.t += dt; if (lo.t > LO_FLY + LO_TAP) this.endLineout(); }
@@ -470,7 +523,8 @@ export class Match {
         const k = this.pk!;
         if (k.phase === 'aim' && k.kind === 'conv') {
           // their man charges from the goal line while the kick is being lined up
-          const dx = k.from.x + 1 - k.cx, dy = k.from.y - k.cy, l = Math.hypot(dx, dy), sp = 8.4 * T.defSpeed * dt; // he comes hard
+          // he comes hard, and a fifth quicker again when the kick is from out on the wing (Rocky, 2026-12-01)
+          const dx = k.from.x + 1 - k.cx, dy = k.from.y - k.cy, l = Math.hypot(dx, dy), sp = 8.4 * this.chargeBoost(k.from.y) * T.defSpeed * dt;
           k.canAnim += dt * 12;
           if (l < 1.7) { k.phase = 'over'; k.result = 'charged'; k.t = 0; this.sfx.push('tackle'); }
           else { k.cx += (dx / l) * sp; k.cy += (dy / l) * sp; }
@@ -545,7 +599,7 @@ export class Match {
   }
 
   private ruckWon(p: AttackPlay, quick: boolean) {
-    if (!this.noContest && this.rng.chance(0.008)) { this.show('PENALTY', 'They are offside at the ruck', 1.4, () => this.penaltyMenu()); return; }
+    if (!this.noContest && this.rng.chance(0.008)) { this.show('PENALTY', `${this.them.name} offside at the ruck`, 1.4, () => this.penaltyMenu()); return; }
     this.stats.phases++;
     p.ruckOk = quick ? 'quick' : 'won';
   }
@@ -563,11 +617,11 @@ export class Match {
         break;
       }
       case 'tackled':
-        this.show('HELD IN GOAL', 'Five-metre scrum to them', 1.8, () => { this.spot = { x: 5, y: clamp(e.y, 6, FW - 6) }; this.startScrum('them'); });
+        this.show('HELD IN GOAL', `Five-metre scrum to ${this.them.name}`, 1.8, () => { this.spot = { x: 5, y: clamp(e.y, 6, FW - 6) }; this.startScrum('them'); });
         break;
       case 'turnover': {
         this.sfx.push('bad');
-        const w = WHY[e.why];
+        const w = WHY(this.them.name)[e.why];
         const kind: OppStart['kind'] = e.why === 'kick' ? 'kick' : e.why === 'touch' ? 'lineout' : e.why === 'knockon' || e.why === 'stripped' ? 'scrum'
           : e.why === 'holding' ? 'penalty' : 'turnover';
         // a scrum to them is packed down on the pitch with their put-in; the rest goes to their attack
@@ -578,27 +632,43 @@ export class Match {
       }
       case 'lineoutUs':
         this.sfx.push('good');
-        this.show(e.pen ? 'FOUND TOUCH' : '50:22!', 'Your lineout', e.pen ? 1.2 : 1.8, () => { if (!this.clockCheck()) this.startLineout(e.x, e.y); });
+        this.show(e.pen ? 'FOUND TOUCH' : '50:22!', `${this.us.name} lineout`, e.pen ? 1.2 : 1.8, () => { if (!this.clockCheck()) this.startLineout(e.x, e.y); });
         break;
       case 'dropgoal':
         if (e.good) { this.score[0] += 3; this.sfx.push('good'); this.show('DROP GOAL!', '3 points', 2, () => this.kickoff(0)); }
-        else { this.sfx.push('bad'); this.show('DROP GOAL MISSED', '22 drop-out', 1.6, () => this.ourBall({ x: 48, y: MID, kind: 'open' })); }
+        else { this.sfx.push('bad'); this.show('DROP GOAL MISSED', `${this.them.name} drop out from their 22`, 1.6, () => this.dropOut()); }
         break;
       case 'dropout':
-        this.show('BALL DEAD', '22 drop-out', 1.4, () => this.ourBall({ x: e.x, y: rng.range(FW * 0.25, FW * 0.75), kind: 'open' }));
+        this.show('BALL DEAD', `${this.them.name} drop out from their 22`, 1.4, () => this.dropOut());
+        break;
+      case 'oppTackled':
+        // the counter is stopped: from here their possession goes on in the defence box
+        this.show('TACKLED', `${this.them.name} ball`, 1.1, () => this.startOpp({ x: clamp(e.x, 1, 99), kind: 'turnover' }));
+        break;
+      case 'oppTry': {
+        this.score[1] += 5; this.tries[1]++; this.clock += 80;
+        const conv = rng.chance(clamp(0.68 + (this.them.kick - 75) / 120, 0.3, 0.95));
+        if (conv) this.score[1] += 2;
+        this.show(`TRY TO ${this.them.name.toUpperCase()}`, conv ? 'Converted' : 'Conversion missed', 2.2, () => this.kickoff(1));
+        break;
+      }
+      case 'oppTouch':
+        this.sfx.push('good');
+        this.show('INTO TOUCH', `${this.us.name} lineout`, 1.3, () => { if (!this.clockCheck()) this.startLineout(e.x, e.y); });
         break;
     }
   }
 
   private onGoalKick(good: boolean, why = '') {
-    const missed = why === 'charged' ? 'CHARGED DOWN' : why === 'short' ? 'DROPPED SHORT' : 'WIDE';
+    const missed = why === 'charged' ? 'CHARGED DOWN' : why === 'short' ? 'DROPPED SHORT' : why === 'post' ? 'OFF THE POST' : 'WIDE';
+    const inOff = why === 'postin' ? 'IN OFF THE POST!' : '';
     this.sfx.push(good ? 'good' : 'bad');
     if (this.gkKind === 'conv') {
       if (good) this.score[0] += 2;
-      this.show(good ? 'CONVERTED!' : missed, good ? '2 points' : '', 1.4, () => this.kickoff(0));
+      this.show(good ? inOff || 'CONVERTED!' : missed, good ? '2 points' : '', 1.4, () => this.kickoff(0));
     } else if (good) {
       this.score[0] += 3;
-      this.show('PENALTY GOAL!', '3 points', 1.6, () => this.kickoff(0));
-    } else this.show(missed, '22 drop-out', 1.4, () => this.ourBall({ x: 48, y: MID, kind: 'open' }));
+      this.show(inOff || 'PENALTY GOAL!', '3 points', 1.6, () => this.kickoff(0));
+    } else this.show(missed, `${this.them.name} drop out from their 22`, 1.4, () => this.dropOut());
   }
 }

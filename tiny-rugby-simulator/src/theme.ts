@@ -44,11 +44,40 @@ export const THEMES: Theme[] = [
     c: { bg: '#E76F38', panel: '#176B70', panel2: '#22868C', ink: '#F7F1E4', dim: '#FBE3C8', gold: '#F4BE46', red: '#25333A', green: '#7BC47F', blue: '#0E474B', dark: '#25333A' },
     pitch: { a: '#4FA868', b: '#479C5F', goal: '#3C8A52', edge: '#2F6E42' },
   },
+  { // 4: The Rugby Simulator (2026-12-01): bright royal blue, bright orange to press, a vivid pitch.
+    // Orange on this blue reads at small sizes (about 4:1), which it would not on teal.
+    name: 'Bright blue and orange', sans: SANS_BLOCK, display: 'TTBlock, TTDisplay, sans-serif',
+    c: { bg: '#2446A8', panel: '#1C3A8F', panel2: '#3159C4', ink: '#FFF8EC', dim: '#BFD0FF', gold: '#FF8A1E', red: '#FF5A78', green: '#7CE07A', blue: '#13286A', dark: '#101C3D' },
+    pitch: { a: '#5ACB5E', b: '#50BE54', goal: '#44A94A', edge: '#2C7F3B' },
+  },
+  // 5 to 8: options shown to Rocky on 2026-12-01 after he went off the blue
+  { // 5: night stadium: near-black navy under floodlights, bright orange carries everything
+    name: 'Night stadium', sans: SANS_BLOCK, display: 'TTBlock, TTDisplay, sans-serif',
+    c: { bg: '#141B2D', panel: '#1F2A44', panel2: '#2E3D62', ink: '#FFF8EC', dim: '#9FB0D0', gold: '#FF8A1E', red: '#FF4D6D', green: '#3DDC84', blue: '#0D1424', dark: '#0A0F1C' },
+    pitch: { a: '#3FB24F', b: '#37A346', goal: '#2F903D', edge: '#1F5E2A' },
+  },
+  { // 6: purple and orange: loud and warm
+    name: 'Purple and orange', sans: SANS_BLOCK, display: 'TTBlock, TTDisplay, sans-serif',
+    c: { bg: '#5B2A86', panel: '#4A2070', panel2: '#7543AB', ink: '#FFF8EC', dim: '#DCC8F2', gold: '#FF8A1E', red: '#FF5A78', green: '#5EE08A', blue: '#3A1659', dark: '#24103A' },
+    pitch: { a: '#58C25C', b: '#4EB552', goal: '#43A047', edge: '#2B7A35' },
+  },
+  { // 7: sunset: the screens are bright orange, yellow to press, deep plum for the dark parts
+    name: 'Sunset orange', sans: SANS_BLOCK, display: 'TTBlock, TTDisplay, sans-serif',
+    c: { bg: '#F26B1D', panel: '#D4560F', panel2: '#FF8C42', ink: '#FFFFFF', dim: '#FFE3CC', gold: '#FFE14D', red: '#5B1A8C', green: '#2E9E5B', blue: '#A84300', dark: '#2A1638' },
+    pitch: { a: '#5ACB5E', b: '#50BE54', goal: '#44A94A', edge: '#2C7F3B' },
+  },
+  { // 8: electric teal with bright orange to press (Rocky's pick, 2026-12-01: "E electric teal but keep the bright orange")
+    name: 'Electric teal', sans: SANS_BLOCK, display: 'TTBlock, TTDisplay, sans-serif',
+    c: { bg: '#0E9C9C', panel: '#0B8080', panel2: '#18BABA', ink: '#FFFFFF', dim: '#C9F2F0', gold: '#FF8A1E', red: '#FF4D6D', green: '#9BF07A', blue: '#076262', dark: '#0B2B33' },
+    pitch: { a: '#5ACB5E', b: '#50BE54', goal: '#44A94A', edge: '#2C7F3B' },
+  },
 ];
 
 // The live colours and fonts. Code reads C.gold and so on; switching theme rewrites them in place.
-// Starts on the game's chosen theme: teal and orange (Rocky's pick, 2026-11-23).
-const START = 1;
+// Starts on the game's chosen theme: electric teal with bright orange (Rocky, 2026-12-01), after
+// bright blue and orange was tried for the Rugby Simulator rebrand the same day and not liked.
+// Teal and orange (theme 1) was Rocky's pick on 2026-11-23, before he asked for brighter colours.
+const START = 8;
 export const C: Palette = { ...THEMES[START].c };
 export const PITCH = { ...THEMES[START].pitch };
 export const FONTS = { sans: THEMES[START].sans, display: THEMES[START].display };

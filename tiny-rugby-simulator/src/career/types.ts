@@ -1,12 +1,11 @@
 // Twelve in a squad: five forwards and seven backs, with two centres now the pitch is wide enough for them.
 export const SLOTS = ['PR', 'HK', 'LK', 'FL', 'N8', 'HB', 'FH', 'CE', 'CE', 'WG', 'WG', 'FB'] as const;
-export type Attr = 'sta' | 'hnd' | 'pas' | 'kck' | 'tkl';
+export type Attr = 'spd' | 'str' | 'hnd' | 'kck' | 'sta';
 
 export interface Player {
   id: number; name: string; pos: string; age: number;
-  sta: number; hnd: number; pas: number; kck: number; tkl: number;
+  spd: number; str: number; hnd: number; kck: number; sta: number;
   pot: number; salary: number; years: number; inj: number; cond: number; skin: number;
-  xp?: number; points?: number; // featured players earn XP and spend earned attribute points
   star?: boolean; // a featured player, recruited or developed, rather than one of the generic squad
 }
 
@@ -34,7 +33,8 @@ export interface Career {
   v: 1; rngS: number; year: number;
   teamId: string; wcTeamId: string | null;
   stage: 'season' | 'wcpick' | 'worldcup' | 'offseason';
-  rep: number; credits: number;
+  rep: number; credits: number; morale: number;
+  credits2?: boolean; // on the small credit scale (2026-12-01); older saves are converted on load
   fac: { train: number; med: number };
   teams: Record<string, Team>;
   comps: { south: Comp; north: Comp; world: Comp | null };
@@ -53,6 +53,6 @@ export interface Career {
 
 export interface Season { year: number; team: string; comp: string; w: number; d: number; l: number; pos: number; of: number; champ: boolean }
 // Credits from one match: for finishing it, for the result, and for anything it won.
-export interface Earned { played: boolean; us: number; them: number; opp: string; match: number; win: number; extra: number; total: number }
+export interface Earned { played: boolean; us: number; them: number; opp: string; match: number; win: number; clean?: number; bonus?: number; extra: number; total: number }
 
 export interface MatchResult { us: number; them: number; ust: number; themt: number; inj?: number[] } // inj: ids of players hurt in the match

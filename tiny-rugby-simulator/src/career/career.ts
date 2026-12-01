@@ -1,7 +1,7 @@
 import { Rng, clamp } from '../engine/rng';
 import { TEAMS, CLUB_IDS, URC_IDS, NATION_IDS, WC_POOLS, COMP_NAMES } from '../data/teams';
 import { SLOTS, type Attr, type Career, type Comp, type Fixture, type MatchResult, type Player, type Team } from './types';
-import { ATTRIBUTES, genPlayer, ovr, salaryFor } from './players';
+import { genPlayer, ovr, salaryFor } from './players';
 import { advance, newComp, record, simFixture, standings } from './competition';
 import { populateRoster } from '../data/roster-editor';
 
@@ -9,12 +9,15 @@ import { populateRoster } from '../data/roster-editor';
 export const CAP = 1000, START_YEAR = 2026, SAVE_KEY = 'trytime.save.v1';
 // A World Cup tournament is its own save, apart from the club career.
 export const CUP_KEY = 'trytime.cup.v1';
-export const FAC_COST = { train: [8, 14, 20, 28, 38, 50, 64, 80], med: [6, 10, 14, 20, 28, 38, 50, 65] };
+// Credits are small numbers since 2026-12-01 (Rocky: "less credits ... easier to look at"): a match pays one
+// to four, a good player costs four to eight. Everything kept in the same proportion as before.
+export const FAC_COST = { train: [3, 5, 8], med: [2, 4, 6] };
 // Credits: what a new market costs, what a training point costs, and what matches pay.
-export const REFRESH_COST = 8, TRAIN_COST = 3, MARKET_SIZE = 10;
-export const PAY = { played: 3, simmed: 1, win: 2, simWin: 1, draw: 1, title: 10, season: 5 };
-// Facility boosts expand potential ceilings; players still need XP and training to reach them.
-export const developmentCeiling = (c: Career, p: Player) => clamp(p.pot + c.fac.train + Math.floor(c.fac.med / 4), 0, 99);
+export const REFRESH_COST = 3, TRAIN_COST = 1, MARKET_SIZE = 10;
+// played: for playing the match yourself (a simulated one pays nothing just for being played). win, draw.
+// clean: they did not score. bonus: you won by three tries or more.
+export const PAY = { played: 1, simmed: 0, win: 1, simWin: 1, draw: 0, clean: 1, bonus: 1, title: 4, season: 2 };
+export const CREDIT_SCALE = 2; // saves from before the change: credits are divided by this, rounded up
 
 function withRng<T>(c: Career, fn: (r: Rng) => T): T {
   const r = new Rng(1); r.s = c.rngS;
@@ -44,8 +47,7 @@ export function newCareer(seed: number, teamId: string, mode: 'career' | 'cup' =
       hero.star = true; hero.age = rng.int(22, 25); hero.pot = clamp(ovr(hero) + rng.int(4, 9), 0, 99); hero.years = 3;
       roster[at] = hero;
     }
-    // Apply the real-player name defaults and any developer-edited character traits.
-    // Club stars are chosen first so their slot can be customised too.
+    // real-player name placeholders for the World Cup nations, and any character edits from the portal
     populateRoster(d.id, roster);
     // squad players come cheap; it is the featured men who cost
     if (d.kind === 'club') for (const p of roster) p.salary = Math.round(salaryFor(ovr(p)) * (mine && !p.star ? 0.66 : 0.9));
@@ -53,7 +55,7 @@ export function newCareer(seed: number, teamId: string, mode: 'career' | 'cup' =
   }
   const c: Career = {
     began: START_YEAR, v: 1, rngS: 1, year: START_YEAR, teamId, wcTeamId: null, stage: 'season',
-    rep: 35, credits: 5, fac: { train: 0, med: 0 }, teams,
+    rep: 35, credits: 2, credits2: true, morale: 60, fac: { train: 0, med: 0 }, teams,
     comps: { south: null as unknown as Comp, north: null as unknown as Comp, world: null },
     market: [], nextId, trophies: [], report: [], offers: [], record: { w: 0, d: 0, l: 0 },
   };
@@ -100,7 +102,7 @@ function refreshMarket(c: Career, rng: Rng) {
     const p = genPlayer(rng, types[i % types.length], level, rng.pick([team.names, team.names, 'NZL', 'AUS', 'PAC', 'IRE', 'RSA']), c.nextId++, young);
     // a young one is not the finished article: that is the reason to sign him
     // position leanings can lift a man well above the level asked for: in a first season nobody is that good
-    if (first) while (ovr(p) > 84) for (const a of ATTRIBUTES) p[a] = Math.max(25, p[a] - 1);
+    if (first) while (ovr(p) > 84) { p.spd--; p.str--; p.hnd--; p.kck--; p.sta--; }
     p.pot = Math.max(p.pot, ovr(p));
     if (young) p.pot = clamp(ovr(p) + rng.int(8, 16), 0, 99);
     p.salary = Math.round(salaryFor(ovr(p)) * 1.1); p.years = rng.int(2, 3); p.star = true;
@@ -110,7 +112,7 @@ function refreshMarket(c: Career, rng: Rng) {
 
 // Pays for a new market: ten different players. Nothing else refreshes it during a season.
 export function rerollMarket(c: Career): boolean {
-  if (c.credits < REFRESH_COST || c.teams[c.teamId].kind !== 'club' || c.mode === 'cup') return false;
+  if (c.credits < REFRESH_COST || c.teams[c.teamId].kind !== 'club' || inWorldCup(c)) return false;
   c.credits -= REFRESH_COST;
   withRng(c, rng => refreshMarket(c, rng));
   return true;
@@ -140,21 +142,21 @@ export function userFixture(c: Career): Fixture | null {
 function userAfter(c: Career, f: Fixture, rng: Rng, played: boolean) {
   const id = activeTeamId(c), home = f.h === id;
   const us = home ? f.hs : f.as, them = home ? f.as : f.hs;
-  if (us > them) { c.record.w++; c.rep = clamp(c.rep + 1.2, 0, 100); }
+  if (us > them) { c.record.w++; c.morale = clamp(c.morale + 6, 0, 100); c.rep = clamp(c.rep + 1.2, 0, 100); }
   else if (us === them) c.record.d++;
-  else { c.record.l++; c.rep = clamp(c.rep - 0.6, 0, 100); }
+  else { c.record.l++; c.morale = clamp(c.morale - 6, 0, 100); c.rep = clamp(c.rep - 0.6, 0, 100); }
   if (f.stage !== '') c.rep = clamp(c.rep + 1, 0, 100);
   // Every match pays something, win or lose; playing it yourself pays more than simulating it.
   const match = played ? PAY.played : PAY.simmed, win = us > them ? (played ? PAY.win : PAY.simWin) : us === them ? PAY.draw : 0;
-  c.credits += match + win;
-  c.lastEarn = { played, us, them, opp: c.teams[home ? f.a : f.h].name, match, win, extra: 0, total: match + win };
+  const ourT = home ? f.ht : f.at, theirT = home ? f.at : f.ht;
+  const clean = them === 0 ? PAY.clean : 0, bonus = us > them && ourT - theirT >= 3 ? PAY.bonus : 0;
+  c.credits += match + win + clean + bonus;
+  c.lastEarn = { played, us, them, opp: c.teams[home ? f.a : f.h].name, match, win, clean, bonus, extra: 0, total: match + win + clean + bonus };
   for (const p of c.teams[id].roster) {
     p.cond = clamp(Math.round(p.cond - rng.int(10, 20) * (1.3 - p.sta / 200)), 20, 100);
-    if (p.inj === 0 && rng.chance(0.035 * (1 - 0.07 * c.fac.med))) p.inj = rng.int(1, 4);
-    if (p.star && p.inj === 0 && ovr(p) < developmentCeiling(c, p)) {
-      p.xp = (p.xp ?? 0) + Math.round((played ? 18 : 10) * (1 + 0.05 * c.fac.train));
-      while (p.xp >= 80) { p.xp -= 80; p.points = (p.points ?? 0) + 1; }
-    }
+    if (p.inj === 0 && rng.chance(0.035 * (1 - 0.2 * c.fac.med))) p.inj = rng.int(1, 4);
+    // featured players learn from playing: now and then a match adds a point somewhere, up to their potential
+    if (p.star && ovr(p) < p.pot && rng.chance(0.18)) { const a = rng.pick(['spd', 'str', 'hnd', 'sta', ...(p.kck > 55 ? ['kck'] : [])] as Attr[]); p[a] = clamp(p[a] + 1, 25, 99); }
   }
 }
 
@@ -182,13 +184,14 @@ export function finishRound(c: Career, res?: MatchResult) {
           c.rep = clamp(c.rep + (comp.id === 'world' ? 25 : 12), 0, 100);
           c.credits += PAY.title;
           if (c.lastEarn) { c.lastEarn.extra += PAY.title; c.lastEarn.total += PAY.title; }
+          c.morale = clamp(c.morale + 15, 0, 100);
         }
       }
     }
     for (const id of new Set([c.teamId, c.wcTeamId ?? c.teamId])) {
       for (const p of c.teams[id].roster) {
         p.cond = clamp(p.cond + 9 + 4 * c.fac.med, 0, 100);
-        if (p.inj > 0) p.inj = Math.max(0, p.inj - 1 - (c.fac.med >= 8 ? 1 : c.fac.med >= 4 && rng.chance(0.5) ? 1 : 0));
+        if (p.inj > 0) p.inj--;
       }
     }
   });
@@ -237,11 +240,11 @@ function evolveTeam(c: Career, t: Team, rng: Rng, rep: string[] | null) {
     const before = ovr(p);
     p.age++; p.inj = 0; p.cond = 100;
     let d = p.age <= 23 ? rng.int(0, 3) : p.age <= 28 ? rng.int(-1, 1) : p.age <= 31 ? rng.int(-2, 0) : rng.int(-4, -1);
-    if (user ? rng.chance(Math.min(0.55, c.fac.train * 0.07)) : rng.chance(0.2)) d++;
-    const attrs: Attr[] = [...ATTRIBUTES];
+    if (user ? rng.chance(c.fac.train * 0.25) : rng.chance(0.2)) d++;
+    const attrs: Attr[] = ['spd', 'str', 'hnd', 'sta', ...(p.kck > 55 ? ['kck' as Attr] : [])];
     for (let k = 0; k < Math.abs(d); k++) {
-      if (d > 0 && ovr(p) >= (user ? developmentCeiling(c, p) : Math.max(p.pot, before))) break;
-      const a: Attr = d < 0 && rng.chance(0.5) ? 'sta' : rng.pick(attrs);
+      if (d > 0 && ovr(p) >= Math.max(p.pot, before)) break;
+      const a = d < 0 && rng.chance(0.5) ? 'spd' : rng.pick(attrs);
       p[a] = clamp(p[a] + (d > 0 ? 2 : -2), 25, 99);
     }
     const now = ovr(p);
@@ -296,7 +299,7 @@ export function runOffseason(c: Career) {
 
 export function startNextYear(c: Career, newTeamId?: string) {
   withRng(c, rng => {
-    if (newTeamId && c.teams[newTeamId]) { c.teamId = newTeamId; }
+    if (newTeamId && c.teams[newTeamId]) { c.teamId = newTeamId; c.morale = 60; }
     c.year++; c.wcTeamId = null; c.report = []; c.offers = [];
     buildSeason(c, rng);
     refreshMarket(c, rng);
@@ -311,7 +314,8 @@ export function candidates(c: Career, slot: number): Player[] {
 
 // What it costs to sign a player, in coaching credits, on top of his salary. Better players cost more.
 // Ordinary players are a couple of matches' worth; the best are most of a season's.
-export const signFee = (p: Player) => Math.max(2, Math.round(Math.max(0, ovr(p) - 60) ** 1.6 / 10));
+// About 2 credits for a 70, 5 for an 80, 8 for a 90.
+export const signFee = (p: Player) => Math.max(1, Math.round((ovr(p) - 62) / 3.5));
 
 // The place a market player would take: the weakest man you have in his position.
 export function slotFor(c: Career, p: Player): number {
@@ -321,10 +325,12 @@ export function slotFor(c: Career, p: Player): number {
   return best;
 }
 
+// A World Cup squad is fixed: no signing, training or facilities while one is on (Tiny Rugby Simulator, 24 Nov).
+export const inWorldCup = (c: Career) => c.mode === 'cup' || c.stage === 'worldcup';
+
 export function canSign(c: Career, slot: number, p: Player): boolean {
   const t = c.teams[c.teamId];
-  return c.mode !== 'cup' && c.stage !== 'worldcup' && t.kind === 'club' &&
-    !!t.roster[slot] && capUsed(t) - t.roster[slot].salary + p.salary <= CAP;
+  return !inWorldCup(c) && t.kind === 'club' && !!t.roster[slot] && capUsed(t) - t.roster[slot].salary + p.salary <= CAP;
 }
 
 export function sign(c: Career, slot: number, p: Player): boolean {
@@ -341,21 +347,17 @@ export function sign(c: Career, slot: number, p: Player): boolean {
 }
 
 export function train(c: Career, slot: number, a: Attr): boolean {
-  if (c.mode === 'cup' || c.stage === 'worldcup') return false;
+  if (inWorldCup(c)) return false;
   const p = c.teams[c.teamId].roster[slot];
-  if (p[a] >= 99 || ovr(p) >= developmentCeiling(c, p)) return false;
-  const point = (p.points ?? 0) > 0;
-  if (!point && c.credits < TRAIN_COST) return false;
-  p[a]++;
-  if (ovr(p) > developmentCeiling(c, p)) { p[a]--; return false; }
-  if (point) p.points!--; else c.credits -= TRAIN_COST;
+  if (c.credits < TRAIN_COST || p[a] >= 99) return false;
+  p[a]++; c.credits -= TRAIN_COST;
   return true;
 }
 
 export function upgrade(c: Career, f: 'train' | 'med'): boolean {
-  if (c.mode === 'cup' || c.stage === 'worldcup') return false;
+  if (inWorldCup(c)) return false;
   const lvl = c.fac[f];
-  if (lvl >= FAC_COST[f].length || c.credits < FAC_COST[f][lvl]) return false;
+  if (lvl >= 3 || c.credits < FAC_COST[f][lvl]) return false;
   c.credits -= FAC_COST[f][lvl]; c.fac[f]++;
   return true;
 }

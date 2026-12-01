@@ -79,7 +79,7 @@ function restore(t: Tuning, msg: string) { store.tuning = { ...FACTORY_TUNING, .
 function buildStage() {
   stage.innerHTML = '';
   stage.append($(`<div><h2>Test match</h2><p class="lead">This is the real game. Click in it and play with the mouse: drag on the left half to run, pull back on the right half to pass.</p></div>`));
-  frame = $<HTMLIFrameElement>(`<iframe title="Tiny Rugby Simulator" allow="fullscreen"></iframe>`);
+  frame = $<HTMLIFrameElement>(`<iframe title="Try Time" allow="fullscreen"></iframe>`);
   stage.append(frame);
   const top = $(`<div class="row" style="margin:12px 0 4px">
     <button class="primary" data-q="?screen=match">Start test match</button>

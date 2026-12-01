@@ -99,7 +99,8 @@ describe('touch controls', () => {
   it('a scrum resolves by itself', () => {
     const { game, m } = scene('scrum');
     expect(m.mode).toBe('scrum');
-    for (let i = 0; i < 200 && m.mode === 'scrum'; i++) game.frame(1 / 60);
+    // the put-in, the halfback running round, then the two-second wait: about four seconds
+    for (let i = 0; i < 400 && m.mode === 'scrum'; i++) game.frame(1 / 60);
     expect(m.mode).not.toBe('scrum');
   });
 });

@@ -28,13 +28,11 @@ export function launch(game: Game, q: URLSearchParams) {
   if (sc) { game.go(new MatchScene(game, us, them, false, seed, home, { title: sc.name, start: m => sc.start(m), onExit: home })); return; }
   const screen = q.get('screen');
   if (screen === 'international') {
-    const id = q.get('team') ?? 'NZL';
-    const country = NATION_IDS.includes(id) ? id : 'NZL';
-    const wc = newCareer(2026, country, 'cup');
-    const rival = country === 'RSA' ? 'NZL' : 'RSA';
+    // the character studio's preview: a test match with the chosen World Cup country
+    const id = q.get('team') ?? 'NZL', country = NATION_IDS.includes(id) ? id : 'NZL';
+    const wc = newCareer(2026, country, 'cup'), rival = country === 'RSA' ? 'NZL' : 'RSA';
     game.go(new MatchScene(game, sideFromTeam(wc.teams[country]), sideFromTeam(wc.teams[rival]), false, seed, home));
-  }
-  else if (screen === 'match') game.go(new MatchScene(game, us, them, false, seed, home));
+  } else if (screen === 'match') game.go(new MatchScene(game, us, them, false, seed, home));
   else if (screen === 'plays') game.go(new TrainingScene(game, () => new TitleScene(game)));
   else if (screen === 'defence') {
     const d = loadDev(k => game.store.get(k));

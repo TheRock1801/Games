@@ -2,16 +2,15 @@ import { Gfx, W } from '../engine/gfx';
 import type { Game, Scene } from '../engine/game';
 import type { Attr, Player } from '../career/types';
 import { ovr } from '../career/players';
-import { CAP, TRAIN_COST, activeTeamId, candidates, canSign, capUsed, developmentCeiling, sign, train } from '../career/career';
+import { CAP, TRAIN_COST, activeTeamId, inWorldCup, candidates, canSign, capUsed, sign, train } from '../career/career';
 import { C, button, drawFace, inRect, tc, type Rect } from './ui';
 import { CONTENT_Y, chrome, saveGame } from './menus';
 
 const POS: Record<string, string> = {
   PR: 'Prop', HK: 'Hooker', LK: 'Lock', FL: 'Flanker', N8: 'Number 8', HB: 'Halfback', FH: 'First five', WG: 'Wing', FB: 'Fullback', CE: 'Centre',
 };
-const col = (v: number) => (v >= 85 ? C.gold : v >= 70 ? C.ink : v >= 60 ? C.dim : C.red);
-
-// Long international names keep their surname visible on the small mobile squad cards.
+// Long international names keep the surname on the small squad cards: "Sacha Feinberg-Mngomezulu" becomes
+// "S. Feinberg-Mngomezulu", and only if even that will not fit is it cut short. (From the 24 Nov work.)
 function fitPlayerName(g: Gfx, full: string, width: number, size: number, display = false): string {
   const opt = { bold: true, display };
   if (g.tw(full, size, opt) <= width) return full;
@@ -27,6 +26,7 @@ function fitPlayerName(g: Gfx, full: string, width: number, size: number, displa
   return s === initial + '. ' + last ? s : s + '…';
 }
 
+const col = (v: number) => (v >= 85 ? C.gold : v >= 70 ? C.ink : v >= 60 ? C.dim : C.red);
 
 function fitness(g: Gfx, x: number, y: number, w: number, p: Player) {
   if (p.inj > 0) { g.label(`Injured, ${p.inj} wk`, x, y - 2.5, 6.5, C.red, { bold: true }); return; }
@@ -69,7 +69,7 @@ export class PlayerScene implements Scene {
     const game = this.game;
     if (chrome(game, g, 1)) return;
     const c = game.career!, t = c.teams[this.teamId], p = t.roster[this.slot];
-    const editable = this.teamId === c.teamId && t.kind === 'club' && c.mode !== 'cup' && c.stage !== 'worldcup';
+    const editable = this.teamId === c.teamId && t.kind === 'club' && !inWorldCup(c);
     drawFace(g, 8, CONTENT_Y, 40, p, t);
     g.label(fitPlayerName(g, p.name, 200, 13, true), 56, CONTENT_Y - 1, 13, C.ink, { display: true });
     g.label(`${POS[p.pos] ?? p.pos}   Age ${p.age}${t.kind === 'club' ? `   $${p.salary}k a year, ${p.years} to run` : ''}`, 56, CONTENT_Y + 16, 7.5, C.dim);
@@ -98,8 +98,8 @@ export class PlayerScene implements Scene {
     }
 
     const attrs: [Attr, string, string][] = [
-      ['sta', 'Stamina', 'Endurance and sustained effort'], ['hnd', 'Handling', 'Catching and ball retention'],
-      ['pas', 'Passing', 'Pass accuracy and distance'], ['kck', 'Kicking', 'Range and accuracy'], ['tkl', 'Tackling', 'Tackles and breakdown contests'],
+      ['spd', 'Speed', 'Pace in open play'], ['str', 'Strength', 'Tackling and breaking tackles'], ['hnd', 'Handling', 'Passing, catching, holding on'],
+      ['kck', 'Kicking', 'Range and accuracy'], ['sta', 'Stamina', 'Pace late in a match'],
     ];
     attrs.forEach(([a, label, what], i) => {
       const y = CONTENT_Y + 44 + i * 15.5, v = p[a];
@@ -108,8 +108,7 @@ export class PlayerScene implements Scene {
       g.label(what, 14, y + 8.2, 5.5, C.dim);
       g.card(104, y + 4, 110, 6, C.dark); g.card(104, y + 4, 110 * v / 100, 6, v >= 85 ? C.gold : v >= 70 ? C.green : v >= 60 ? C.blue : C.red);
       g.label(String(v), 234, y + 2, 10, col(v), { align: 2, display: true });
-      const canLevel = v < 99 && ovr(p) < developmentCeiling(c, p);
-      if (editable && button(game, g, 244, y + 1.5, 64, 11, !canLevel ? 'Potential' : (p.points ?? 0) > 0 ? '+1: XP point' : `+1: ${TRAIN_COST} cr`, { off: !canLevel || ((p.points ?? 0) < 1 && c.credits < TRAIN_COST), primary: true, size: 7.5 })) { if (train(c, this.slot, a)) saveGame(game); }
+      if (editable && button(game, g, 244, y + 1.5, 64, 11, v >= 99 ? 'Maxed' : `+1: ${TRAIN_COST} cr`, { off: c.credits < TRAIN_COST || v >= 99, primary: true, size: 7.5 })) { train(c, this.slot, a); saveGame(game); }
     });
     if (button(game, g, 8, 160, 70, 16, 'Back', { size: 8 })) { back(); return; }
     if (editable) {

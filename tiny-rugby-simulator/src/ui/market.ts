@@ -1,7 +1,7 @@
 import { Gfx, W } from '../engine/gfx';
 import type { Game, Scene } from '../engine/game';
 import type { Player } from '../career/types';
-import { POS_NAMES, keyAttrs, ovr } from '../career/players';
+import { POS_NAMES, keyAttrs, ovr, tackling } from '../career/players';
 import { CAP, REFRESH_COST, activeTeamId, canSign, capUsed, rerollMarket, signFee, slotFor, sign } from '../career/career';
 import { C, button, drawFace, inRect, type Rect } from './ui';
 import { CONTENT_Y, chrome, saveGame } from './menus';
@@ -70,7 +70,7 @@ export class MarketPlayerScene implements Scene {
     g.card(260, CONTENT_Y, 52, 38, C.panel); g.label(String(Math.max(o, p.pot)), 286, CONTENT_Y + 2, 22, p.pot > o ? C.gold : C.dim, { align: 1, display: true }); g.label('Potential', 286, CONTENT_Y + 27, 6.5, C.dim, { align: 1 });
     // every attribute; the ones that matter most in his position are marked
     const key = keyAttrs(p.pos) as string[];
-    const attrs: [string, string, number][] = [['sta', 'Stamina', p.sta], ['hnd', 'Handling', p.hnd], ['pas', 'Passing', p.pas], ['kck', 'Kicking', p.kck], ['tkl', 'Tackling', p.tkl]];
+    const attrs: [string, string, number][] = [['spd', 'Speed', p.spd], ['str', 'Strength', p.str], ['hnd', 'Handling and passing', p.hnd], ['kck', 'Kicking', p.kck], ['sta', 'Stamina', p.sta], ['tkl', 'Tackling', tackling(p)]];
     if (['PR', 'HK', 'LK', 'FL', 'N8', 'CE'].includes(p.pos)) key.push('tkl');
     attrs.forEach(([k, name, v], i) => {
       const x = 8 + (i % 2) * 154, y = CONTENT_Y + 43 + Math.floor(i / 2) * 14, on = key.includes(k);

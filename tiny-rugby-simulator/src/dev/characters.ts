@@ -1,12 +1,13 @@
 // Desktop-only character workbench. The game itself never imports this module.
+// Ported on 2026-12-02 from the Tiny Rugby Simulator work in github.com/TheRock1801/games.
 import { newCareer } from '../career/career';
 import { SLOTS } from '../career/types';
 import { TEAMS } from '../data/teams';
 import type { DevStore } from '../config';
 
 const ATTR = [
-  ['sta', 'Stamina'], ['hnd', 'Handling'], ['pas', 'Passing'],
-  ['kck', 'Kicking'], ['tkl', 'Tackling'],
+  ['spd', 'Speed'], ['str', 'Strength (tackling comes from strength and stamina)'], ['hnd', 'Handling'],
+  ['kck', 'Kicking'], ['sta', 'Stamina'],
 ] as const;
 let teamId = 'NZL', slot = 0;
 

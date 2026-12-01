@@ -10,7 +10,7 @@ import { Rng } from '../engine/rng';
 import { MarketScene } from './market';
 import { leagueRounds, standings } from '../career/competition';
 import {
-  FAC_COST, activeComp, easeOf, activeTeamId, finishRound, isWcYear, newCareer, ordinal, pickWc, proceed,
+  CREDIT_SCALE, FAC_COST, activeComp, inWorldCup, easeOf, activeTeamId, finishRound, isWcYear, newCareer, ordinal, pickWc, proceed,
   startNextYear, upgrade, userFixture,
 } from '../career/career';
 import { sideFromTeam } from '../match/side';
@@ -28,6 +28,8 @@ export const stageName = (s: string) => STAGES[s] ?? tc(s);
 // Squads are 12, with two centres. For a while they were 10 without them: a save from then gets two
 // centres added to every squad on load, so nothing else about it changes.
 function migrate(c: Career) {
+  // the credit scale was made smaller on 2026-12-01: an older save keeps what it had, in the new money
+  if (!c.credits2) { c.credits = Math.ceil(c.credits / CREDIT_SCALE); c.credits2 = true; c.lastEarn = null; }
   const rng = new Rng((c.nextId * 2654435761) >>> 0);
   for (const t of Object.values(c.teams)) {
     const have = t.roster.filter(p => p.pos === 'CE').length;
@@ -60,7 +62,7 @@ export function route(game: Game): Scene {
 // After a round: the credits it paid, shown once, and then on to wherever the career goes next.
 function afterRound(game: Game): Scene {
   const c = game.career!, next = () => (c.stage === 'season' || c.stage === 'worldcup' ? new MatchCentreScene(game) : route(game));
-  if (c.mode === 'cup' || c.stage === 'worldcup') { c.lastEarn = null; return next(); }
+  if (inWorldCup(c)) { c.lastEarn = null; return next(); } // no credits at a World Cup
   return c.lastEarn ? new EarnScene(game, next) : next();
 }
 
@@ -90,15 +92,15 @@ export function chrome(game: Game, g: Gfx, active: number): boolean {
   g.rect(g.left, 0, g.vw, 19, C.dark);
   kitBadge(g, 6, 3, team, 9, 13);
   g.label(tc(team.name), 20, 3.5, 11, C.ink, { display: true });
-  const inWorldCup = c.mode === 'cup' || c.stage === 'worldcup';
-  g.label(inWorldCup ? 'WORLD CUP' : `Credits: ${c.credits}`, W - 8, 5, 8.5, C.gold, { align: 2, bold: true });
-  const visibleTabs = inWorldCup ? TABS.slice(0, 4) : TABS;
-  const tw = W / visibleTabs.length;
+  // At a World Cup the squad is fixed: no credits shown and no Open Market tab
+  const wc = inWorldCup(c), tabs = wc ? TABS.slice(0, 4) : TABS;
+  g.label(wc ? 'WORLD CUP' : `Credits: ${c.credits}`, W - 8, 5, 8.5, C.gold, { align: 2, bold: true });
+  const tw = W / tabs.length;
   g.rect(g.left, 19, g.vw, 15, C.panel);
-  for (let i = 0; i < visibleTabs.length; i++) {
+  for (let i = 0; i < tabs.length; i++) {
     const r: Rect = [i * tw, 19, tw, 15], on = i === active;
     if (on) { g.rect(r[0] + 2, 19, tw - 4, 15, C.bg); g.rect(r[0] + 2, 19, tw - 4, 2, C.gold); }
-    g.label(visibleTabs[i], r[0] + tw / 2, 22.8, 6.3, on ? C.gold : C.dim, { align: 1, bold: on });
+    g.label(tabs[i], r[0] + tw / 2, 22.8, 6.3, on ? C.gold : C.dim, { align: 1, bold: on });
     if (!on && game.tap && inRect(game.tap, r)) { game.tap = null; game.go(tabScene(game, i)); return true; }
   }
   return false;
@@ -138,19 +140,16 @@ export class TitleScene implements Scene {
       const fl = (tau - tp) / FLY, from = x - V * (tau - tp), to = x + V * (HALF - tau) - CATCH;
       drawMatchBall(g, from + (to - from) * fl + 4, cy + (sy - cy) * fl - 7 - Math.sin(fl * Math.PI) * 4);
     }
-    // TRS wordmark: tiny on the top-left, blocky yellow RUGBY, simulator bottom-right.
-    // Calculate edges from measured text so it stays aligned across fonts and phone sizes.
-    const word = 'RUGBY', font = 65, width = g.tw(word, font, { display: true });
-    const left = Math.max(12, W / 2 - width / 2), right = Math.min(W - 12, W / 2 + width / 2);
-    for (const dx of [-1.1, 0, 1.1]) g.label(word, W / 2 + dx + 2, 16, font, C.dark, { align: 1, display: true });
-    for (const dx of [-1.1, 0, 1.1]) g.label(word, W / 2 + dx, 14, font, C.gold, { align: 1, display: true });
-    // Both small words overlap the RUGBY silhouette: tiny begins just before the R;
-    // simulator shares RUGBY's lower edge instead of floating beneath it.
-    g.label('tiny', Math.max(3, left - 9), 6, 13, '#FFFFFF', { bold: true });
-    const small = 'simulator', smallSize = 12, smallY = 14 + font - smallSize + 1;
-    const smLeft = right - g.tw(small, smallSize, { bold: true }) - 3;
-    g.rect(smLeft - 3, smallY - 1, right - smLeft + 5, smallSize + 2, C.dark, 0.87);
-    g.label(small, right + 1, smallY, smallSize, '#FFFFFF', { align: 2, bold: true });
+    // The title: RUGBY, huge, heavy and square with a hard shadow like a painted sign. "Tiny" and "simulator"
+    // are small blocky pixel words laid over its top-left and bottom-right corners.
+    for (const dx of [-1.2, 0, 1.2]) g.label('RUGBY', W / 2 + dx + 3, 11, 66, C.dark, { align: 1, display: true });
+    for (const dx of [-1.2, 0, 1.2]) g.label('RUGBY', W / 2 + dx, 8, 66, C.gold, { align: 1, display: true });
+    const blocky = (s: string, x: number, y: number, sc: number, align: 0 | 2) => {
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [2, 2]]) g.pix(s, x + ox, y + oy, C.dark, sc, align);
+      g.pix(s, x, y, C.ink, sc, align);
+    };
+    blocky('TINY', W / 2 - 104, 7, 3, 0);
+    blocky('SIMULATOR', W / 2 + 108, 62, 3, 2);
     if (this.count) {
       if (button(game, g, W / 2 - 138, 136, 134, 30, 'CONTINUE CAREER', { primary: true, size: 11 })) { game.go(new CareersScene(game)); return; }
       if (button(game, g, W / 2 + 4, 136, 134, 30, 'NEW CAREER', { size: 11 })) { game.go(this.count >= MAX_CAREERS ? new CareersScene(game, true) : new CompetitionScene(game)); return; }
@@ -205,14 +204,18 @@ export class EarnScene implements Scene {
     g.card(W / 2 - 110, 14, 220, 152, C.panel); g.rect(W / 2 - 109, 14, 218, 3, C.gold);
     g.label('MATCH COMPLETE', W / 2, 22, 16, C.gold, { align: 1, display: true });
     g.label(`${e.us > e.them ? 'Won' : e.us === e.them ? 'Drew' : 'Lost'} ${e.us} - ${e.them} against ${tc(e.opp)}${e.played ? '' : ' (simulated)'}`, W / 2, 43, 8, C.ink, { align: 1 });
-    const rows: [string, number][] = [[e.played ? 'Match credits' : 'Match credits (simulated)', e.match]];
-    if (e.win) rows.push([e.us > e.them ? 'Win bonus' : 'Draw bonus', e.win]);
+    const rows: [string, number][] = [];
+    if (e.match) rows.push(['Played', e.match]);
+    if (e.win) rows.push([e.us > e.them ? 'Win' : 'Draw', e.win]);
+    if (e.clean) rows.push(['Clean sheet', e.clean]);
+    if (e.bonus) rows.push(['Bonus point: won by 3 tries', e.bonus]);
+    if (!rows.length) rows.push(['Simulated loss', 0]);
     if (e.extra) rows.push(['Title won', e.extra]);
     rows.forEach(([a, n], i) => { g.label(a, W / 2 - 80, 62 + i * 13, 9, C.ink); g.label(`+${n}`, W / 2 + 80, 62 + i * 13, 9, C.ink, { align: 2, bold: true }); });
     const y = 66 + rows.length * 13;
     g.rect(W / 2 - 80, y, 160, 1, C.dim);
     g.label('Total earned', W / 2 - 80, y + 5, 10, C.gold, { bold: true }); g.label(`+${e.total}`, W / 2 + 80, y + 4, 12, C.gold, { align: 2, display: true });
-    g.label(`You now have ${c.credits} credits for the Open Market`, W / 2, y + 24, 7, C.dim, { align: 1 });
+    g.label(`You have ${c.credits} credit${c.credits === 1 ? '' : 's'}`, W / 2, y + 24, 8, C.dim, { align: 1 });
     if (button(game, g, W / 2 - 60, 138, 120, 22, 'Continue', { primary: true, size: 11 })) { c.lastEarn = null; saveGame(game); game.go(this.next()); }
   }
 }
@@ -261,7 +264,7 @@ export class MyCareerScene implements Scene {
     if (button(game, g, bx, CONTENT_Y + 48, bw, 20, this.history ? 'Back to summary' : 'Career history', { col: C.panel2, size: 8 })) this.history = !this.history;
     if (button(game, g, bx, CONTENT_Y + 72, bw, 20, isMuted() ? 'Sound: off' : 'Sound: on', { col: C.panel2, size: 8 })) setMuted(!isMuted());
     if (button(game, g, bx, CONTENT_Y + 98, bw, 20, 'Save and quit', { size: 8 })) { saveGame(game); game.go(new TitleScene(game)); }
-    g.label(c.mode === 'cup' || c.stage === 'worldcup' ? 'International squads are fixed for this tournament' : `Reputation ${Math.round(c.rep)}   Every match earns credits; a win earns more`, 8, 164, 6.5, C.dim);
+    g.label(inWorldCup(c) ? 'International squads are fixed for this tournament' : `Reputation ${Math.round(c.rep)}   Morale ${Math.round(c.morale)}   Every match earns credits; a win earns more`, 8, 164, 6.5, C.dim);
   }
 }
 
@@ -370,7 +373,7 @@ export class MatchCentreScene implements Scene {
       const pulse = 0.5 + 0.5 * Math.sin(this.t * 4);
       g.card(6, 134, 204, 40, C.gold, 0.25 + 0.2 * pulse);
       if (button(game, g, 8, 136, 200, 36, 'KICK OFF', { primary: true, size: 16 })) {
-        const us = { ...sideFromTeam(team, c.rep), ...kits.us }, them = { ...sideFromTeam(opp, 60, easeOf(c)), ...kits.them };
+        const us = { ...sideFromTeam(team, c.morale), ...kits.us }, them = { ...sideFromTeam(opp, 60, easeOf(c)), ...kits.them };
         game.go(new MatchScene(game, us, them, f.stage !== '', (c.rngS ^ (c.year * 7919 + comp.r * 104729)) >>> 0, res => {
           finishRound(c, res); saveGame(game);
           game.go(afterRound(game));
@@ -497,16 +500,16 @@ export class ClubScene implements Scene {
     if (chrome(game, g, 0)) return;
     const c = game.career!;
     const fac: ['train' | 'med', string, string][] = [
-      ['train', 'Training centre', 'XP +5% / level, potential +1 / level'],
-      ['med', 'Medical room', 'Recovery improved, potential +1 / 4 levels'],
+      ['train', 'Training centre', 'Players improve more each off-season'],
+      ['med', 'Medical room', 'Faster recovery and fewer injuries'],
     ];
     fac.forEach(([k, name, blurb], i) => {
       const y = CONTENT_Y + i * 30, lvl = c.fac[k];
       g.card(8, y, 196, 27, C.panel);
       g.label(name, 14, y + 3, 9, C.ink, { bold: true });
       g.label(blurb, 14, y + 15, 6.5, C.dim);
-      for (let n = 0; n < 8; n++) g.card(105 + n * 5, y + 5, 4, 6, n < lvl ? C.gold : C.panel2);
-      if (lvl >= FAC_COST[k].length) g.label('Maxed', 172, y + 4, 7.5, C.gold, { align: 1, bold: true });
+      for (let n = 0; n < 3; n++) g.card(108 + n * 8, y + 5, 6, 6, n < lvl ? C.gold : C.panel2);
+      if (lvl >= 3) g.label('Maxed', 172, y + 4, 7.5, C.gold, { align: 1, bold: true });
       else if (button(game, g, 142, y + 3, 58, 13, `Upgrade: ${FAC_COST[k][lvl]}`, { off: c.credits < FAC_COST[k][lvl], primary: true, size: 7 })) { upgrade(c, k); saveGame(game); }
     });
     // the Training Ground: the coaching board for set plays
@@ -519,7 +522,7 @@ export class ClubScene implements Scene {
     g.label('Trophy cabinet', 216, CONTENT_Y + 3, 8, C.gold, { bold: true });
     if (!c.trophies.length) g.label('Empty for now', 216, CONTENT_Y + 16, 7, C.dim);
     c.trophies.slice(-7).forEach((tr, i) => g.label(tc(tr).replace(' Of Nations', ''), 216, CONTENT_Y + 16 + i * 10, 6.5, C.ink));
-    g.label(`Reputation ${Math.round(c.rep)}   Every match earns credits`, 8, 140, 7, C.dim);
+    g.label(`Reputation ${Math.round(c.rep)}   Morale ${Math.round(c.morale)}   Every match earns credits`, 8, 140, 7, C.dim);
     if (button(game, g, 8, 156, 80, 16, isMuted() ? 'Sound off' : 'Sound on', { size: 7.5 })) setMuted(!isMuted());
     if (button(game, g, 232, 156, 80, 16, 'Save and quit', { size: 7.5 })) { saveGame(game); game.go(new TitleScene(game)); }
   }

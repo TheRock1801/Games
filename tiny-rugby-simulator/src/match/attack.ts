@@ -3,18 +3,24 @@ import { PLAY, T, type Formation } from '../config';
 
 // Pitch in metres: x runs 0 (our try line) to 100 (theirs), y runs 0 to FW across. In-goals are IG deep.
 // MID is the middle of the pitch, where the posts are; POST is half the gap between them.
-export const FL = 100, FW = 50, IG = 8, MID = FW / 2, POST = 2.8;
+// (The pitch was made 10% wider on 2026-12-01, 50 to 55 m, and the posts a little wider apart.)
+export const FL = 100, FW = 55, IG = 8, MID = FW / 2, POST = 3.1;
+const FWDS = ['PR', 'HK', 'LK', 'FL', 'N8'];
 
-export interface Runner { id: number; risk: number; name: string; num: number; pos: string; spd: number; str: number; hnd: number; pas?: number; kck: number; sta: number; skin: number; star?: boolean }
-export interface Tackler { spd: number; tkl: number; sta: number; skin: number }
+export interface Runner { id: number; risk: number; name: string; num: number; pos: string; spd: number; str: number; hnd: number; kck: number; sta: number; skin: number; star?: boolean }
+// deep: a man who stands this many metres behind their line (the first five and the fullback); none for the line.
+export interface Tackler { spd: number; tkl: number; sta: number; skin: number; pos?: string; deep?: number }
 export type Pose = 'run' | 'pass' | 'step' | 'fend' | 'fumble';
 // job: 0 in open play, 1 bound into the ruck, 2 the tackled man. down: seconds left on the ground.
-export interface Man extends Runner { x: number; y: number; down: number; anim: number; v: number; pose: Pose; poseT: number; job: 0 | 1 | 2; out: number; bx: number; by: number; gas: number }
+export interface Man extends Runner { x: number; y: number; down: number; anim: number; v: number; pose: Pose; poseT: number; job: 0 | 1 | 2; out: number; bx: number; by: number; gas: number; face?: number }
 // st: line = holding the defensive line, press = closing on the ball, dive = committed to a tackle,
 // miss = on the ground after a tackle or a miss, cover = chasing back after being beaten.
 export interface Def extends Tackler {
   x: number; y: number; st: 'line' | 'press' | 'dive' | 'miss' | 'cover'; t: number;
-  dx: number; dy: number; stun: number; sweeper: boolean; anim: number; fooled: number; bound: boolean; bx: number; by: number;
+  dx: number; dy: number; stun: number;
+  sweeper: boolean;         // one of their deep men, behind the line: the first five and the fullback
+  deep: number;             // how far behind the line a deep man stands
+  anim: number; fooled: number; bound: boolean; bx: number; by: number;
   gas: number;              // what he has left for sprinting, 1 full to 0 empty
   wing?: boolean;           // on the end of their line: the quick men who come across to cover a break
   off: boolean;             // on the wrong side of the last ruck: must get back before he can play the ball
@@ -27,7 +33,11 @@ export type PlayEnd =
   | { k: 'turnover'; x: number; y: number; why: 'knockon' | 'intercept' | 'touch' | 'kick' | 'charged' | 'stripped' | 'loose' | 'ruck' | 'holding' | 'short' | 'maul' }
   | { k: 'lineoutUs'; x: number; y: number; pen?: boolean }
   | { k: 'dropgoal'; good: boolean }
-  | { k: 'dropout'; x: number };
+  | { k: 'dropout'; x: number }
+  // they caught one of our kicks and ran it back: stopped by a tackle, over our line, or into touch
+  | { k: 'oppTackled'; x: number; y: number }
+  | { k: 'oppTry'; x: number; y: number }
+  | { k: 'oppTouch'; x: number; y: number };
 
 // fatigue: 0 at kick-off to 1 at full time. Tired legs slow players with low stamina.
 export interface StartCfg { x: number; y: number; kind: 'ruck' | 'open' | 'scrum' | 'lineout' | 'tap'; quick?: boolean; offAtt?: number; offDef?: number; fatigue?: number;
@@ -41,33 +51,20 @@ export interface StartCfg { x: number; y: number; kind: 'ruck' | 'open' | 'scrum
 // Where the three lineout jumpers stand, in metres in from touch: front, middle and back.
 export const LO_SPOTS = [6, 10, 14];
 
-// A kick leaving the pitch must visibly cross the paint before the referee calls touch.
-// The match outcome is still calculated at the exact touchline intersection.
-export function visibleTouchExit(from: { x: number; y: number }, to: { x: number; y: number }) {
-  if (to.y >= 0 && to.y <= FW) return { x: to.x, y: to.y, cut: 1 };
-  const edge = to.y < 0 ? 0 : FW, overshoot = 2.4;
-  const fraction = clamp((edge - from.y) / (to.y - from.y), 0, 1);
-  const cut = clamp(fraction + overshoot / Math.max(1, Math.abs(to.y - from.y)), 0.05, 1);
-  return {
-    x: from.x + (to.x - from.x) * cut,
-    y: edge + (to.y < 0 ? -overshoot : overshoot),
-    cut,
-  };
-}
-
 // kk: the sort of kick. low skids through, high hangs, long goes for territory, box is the halfback's.
 export type KickKind = 'low' | 'high' | 'long' | 'box' | 'drive';
 export interface Aim { kind: 'pass' | 'kick'; x: number; y: number; dist: number; drop: boolean; chip: boolean; box: boolean; arc: number; kk: KickKind }
 // How each kick behaves when it comes down: hang = seconds in the air (plus a little per metre),
 // keep = share of its pace it keeps on landing, wild = how far off line a bounce can go (radians).
 const KICKS: Record<KickKind, { arc: number; hang: number; per: number; keep: number; wild: number }> = {
-  low: { arc: 4.6, hang: 0.82, per: 1 / 60, keep: 0.22, wild: 0.5 },  // a chip: up over the man in front and down a few metres on
+  low: { arc: 5.4, hang: 0.95, per: 1 / 60, keep: 0.22, wild: 0.5 },  // a chip: up over the man in front and down a few metres on
   high: { arc: 11, hang: 3.0, per: 1 / 50, keep: 0.2, wild: 0.9 },    // an up-and-under: time to get under it
   long: { arc: 6.5, hang: 0.9, per: 1 / 20, keep: 0.5, wild: 0.4 },   // for territory: runs on after landing
   box: { arc: 10, hang: 3.4, per: 0, keep: 0.18, wild: 0.8 },
   drive: { arc: 2.6, hang: 0.3, per: 1 / 30, keep: 0.55, wild: 0.45 },   // a set-play kick: low and hard, into space, and it runs on         // hangs long enough to chase
 };
-export interface Tackle { t: number; dur: number; kind: 'front' | 'side' | 'behind'; who: number; by: number; dir: number }
+// drive: metres the carrier pushes the tackler back before they go down (he was driving into contact)
+export interface Tackle { t: number; dur: number; kind: 'front' | 'side' | 'behind'; who: number; by: number; dir: number; drive?: number }
 
 // Running speed in metres per second. Lower both numbers to slow the whole game down.
 // The slope is what separates a winger from a prop: at 94 a man is about 40% quicker than at 60.
@@ -77,11 +74,11 @@ const GAP = { ruck: 10, scrum: 11, lineout: 13, tap: 11, open: 26 };
 const GUARD = 4;            // the two ruck guards stand this far off it
 const SPACING = 5;          // metres between attackers across the field
 const STEP_T = 0.22;        // length of a sidestep in seconds
-const WING_DEPTH = 8;       // how far behind their line the wingers stand
+const WING_DEPTH = 2;       // how far behind their line the wingers stand: up with it, not hanging back
 const SET_PLAY_DROP = 0.18; // how often a called play ends with one of its own passes dropped
 const STEP_V = 6.2;         // sideways speed of a sidestep
 const STEP_CD = 0.8;        // rest between sidesteps
-const DIVE_T = 0.36;        // how long a tackler is in the air
+const DIVE_T = 0.26;        // how long a tackler is in the air: a short lunge now, not a flying dive
 const DIVE_V = 6.5;         // tackle dive speed, metres per second
 const COMMIT = 2.3;         // a tackler dives from this far out
 const REACH = 0.85;         // tackle contact radius: a tackler has to actually get to him
@@ -99,7 +96,14 @@ export class AttackPlay {
   // ready: the ball is in hand and waiting for the player. live: open play. tackle: a tackle is being made.
   // ruck: the breakdown is forming. score: the ball is being grounded.
   // set: a scrum or lineout is formed and the ball is not out yet.
-  state: 'ready' | 'live' | 'tackle' | 'ruck' | 'score' | 'set' | 'maul' | 'done' = 'ready';
+  // counter: they have caught one of our kicks and are running it back at us.
+  state: 'ready' | 'live' | 'tackle' | 'ruck' | 'score' | 'set' | 'maul' | 'counter' | 'done' = 'ready';
+  counter: { by: number; t: number; passes: number; cool: number; pass: { to: number; t: number; dur: number; fx: number; fy: number } | null } | null = null;
+  // A scrum's put-in, played out: the halfback rolls it in, runs round behind his pack, and the ball is not
+  // seen again until it comes out (or does not). ready: the wait is over and the match can decide.
+  scrumAnim: { feed: 'us' | 'them'; t: number; feeder: number; base: { x: number; y: number }; arrived: number; ready: boolean } | null = null;
+  hideBall = false;
+  recvKind: 'kickoff' | 'dropout' = 'kickoff';
   setKind: 'scrum' | 'lineout' | null = null;
   thrower = -1; jumpers: number[] = [];
   private rest: { line: number; guard: number } | null = null; // where the defence stands at a set piece; null = the ruck default
@@ -213,8 +217,9 @@ export class AttackPlay {
     const n = tacklers.length;
     this.def = tacklers.map((t, i) => ({
       ...t, st: 'line' as const, t: 0, dx: 0, dy: 0, stun: 0, anim: 0, fooled: 0, bound: false, bx: 0, by: 0, v: 0, react: 0, off: false, gas: 1,
-      // the fullback sweeps behind the line: he is second from the end of the team sheet
-      sweeper: i === Math.max(0, n - 2), x: 0, y: 0,
+      // their deep men stand behind the line. A side with none named (older test sides) uses the man
+      // second from the end of the sheet, as the fullback always used to be.
+      sweeper: tacklers.some(q => q.deep) ? !!t.deep : i === Math.max(0, n - 2), deep: t.deep ?? 21, x: 0, y: 0,
     }));
     if (cfg.offDef !== undefined && this.def[cfg.offDef]) { const o = this.def[cfg.offDef]; o.stun = 1e9; o.x = 999; }
     // their forwards are in the set piece too, opposite ours
@@ -242,7 +247,7 @@ export class AttackPlay {
       rest.forEach((i, n2) => { this.att[i].x = kx - 0.8; this.att[i].y = 3 + n2 * (FW - 6) / Math.max(1, rest.length - 1); });
       this.ord = [...rest, k].sort((p, q) => this.att[p].y - this.att[q].y);
       const back = this.def.filter(d => d.stun < 1e8);
-      back.forEach((d, n2) => { d.x = d.sweeper ? Math.min(FL - 4, kx + 38) : Math.min(FL - 2, kx + 13 + (n2 % 3) * 9); d.y = d.sweeper ? MID : 4 + n2 * (FW - 8) / Math.max(1, back.length - 1); });
+      back.forEach((d, n2) => { d.x = d.sweeper ? Math.min(FL - 4, kx + (d.deep >= 12 ? 40 : 30)) : Math.min(FL - 2, kx + 12 + (n2 % 2) * 7); d.y = d.sweeper ? (d.deep >= 12 ? MID : clamp(MID + (ky < MID ? 9 : -9), 4, FW - 4)) : 4 + n2 * (FW - 8) / Math.max(1, back.length - 1); });
       this.ball.x = kx; this.ball.y = ky; this.startX = kx;
     }
     if (cfg.quick) for (let q = 0; q < 2; q++) { const d = this.def[rng.int(0, Math.min(5, n - 1))]; if (d.stun < 1e8) { d.stun = 1; d.x += 2; } }
@@ -262,9 +267,19 @@ export class AttackPlay {
   private burn(p: { sta: number; gas: number }, hard: boolean, dt: number) {
     p.gas = clamp(p.gas + (hard ? -(0.05 + (100 - p.sta) * 0.0018) * T.staminaUse : 0.045) * dt, 0, 1);
   }
-  private dspd(d: Def) { return this.spd(d) * T.defSpeed * (1 - 0.1 * this.ease); }
+  private dspd(d: Def) { return this.spd(d) * T.defSpeed * (d.wing ? T.wingSpeed : 1) * (1 - 0.1 * this.ease); }
+
+  // A run with the ball tires a man: after about T.tireAfter metres (more for good stamina, less for poor)
+  // he loses pace, up to T.tireLoss of it over the next 22 m. So one man rarely runs the length of the field;
+  // a pass hands it to fresh legs. 1 = fresh, lower = tiring.
+  private runBy = -1; runM = 0;
+  tireOf(c: { sta: number }) {
+    const start = T.tireAfter * clamp(0.75 + (c.sta - 70) / 80, 0.6, 1.25);
+    return 1 - T.tireLoss * clamp((this.runM - start) / 22, 0, 1);
+  }
   // Tackling is sharper or softer inside the defence's own 22, which is what makes tries hard or easy.
-  private tkl(x: number) { return T.tackleSuccess * (x > 78 ? T.tryDifficulty : 1) * (1 - 0.3 * this.ease); }
+  // On their own line it is sharper again: the last few metres are the hardest on the pitch.
+  private tkl(x: number) { return T.tackleSuccess * (x > 78 ? T.tryDifficulty : 1) * (x > 92 ? T.goalLineD : 1) * (1 - 0.3 * this.ease); }
   private free(m: Man) { return m.down <= 0 && m.job === 0; }
   private up(d: Def) { return d.stun <= 0 && d.st !== 'miss' && !d.bound; }
   private slot(i: number) { return this.ord.indexOf(i); }
@@ -276,8 +291,20 @@ export class AttackPlay {
     const side = away < 0 ? k : this.ord.length - 1 - k;
     const gap = clamp(room / Math.max(1, side), 2.2, SPACING);
     const quick = clamp(mps(this.att[i].spd) / mps(76), 0.85, 1.25);
-    return { x: Math.max(-IG + 0.5, c.x - (2.5 + T.attackDepth * n) * quick), y: clamp(c.y + away * gap, 1.2, FW - 1.2) };
+    // One deep line (about 5 m back, only a little stagger), with the fullback a few metres behind it: out the back, as the
+    // extra man (Rocky, 2026-12-01). Their line marks the front men, so he can come in unmarked.
+    const back = this.outBack(i) ? 4.5 : 0;
+    return { x: Math.max(-IG + 0.5, c.x - (2.2 + T.attackDepth * (1 + 0.15 * Math.min(n, 2))) * quick - back), y: clamp(c.y + away * gap, 1.2, FW - 1.2) };
   }
+
+  // Where line defender n of k belongs across the field: an even spread, pulled 15% towards the ball.
+  private laneY(n: number, k: number, ballY: number) {
+    const even = 3 + (FW - 6) * n / Math.max(1, k - 1);
+    return clamp(even + (ballY - even) * 0.15, 2, FW - 2);
+  }
+
+  // The fullback runs out the back of the line unless he has the ball.
+  private outBack(i: number) { return i !== this.carrier && this.att[i].pos === 'FB'; }
 
   // Where each defender stands when the defence is set: `line` metres past the ball, spread across the
   // field, with two guards closer in if `guard` is given.
@@ -285,15 +312,19 @@ export class AttackPlay {
     const out = new Map<number, { x: number; y: number }>();
     const liners = this.def.map((d, i) => ({ d, i })).filter(o => !o.d.sweeper && !o.d.bound && o.d.stun < 1e8).sort((p, q) => (p.d.y - q.d.y) || (p.i - q.i));
     const lx = Math.min(at.x + line, Math.max(FL - 0.5, at.x + 2));
+    // Spread from touchline to touchline, leaning only a little towards the ruck, so the wide channels are
+    // covered after a tackle and there is no easy run off the ruck to the wing (Rocky, 2026-12-01: they used to
+    // bunch in the middle).
     liners.forEach((o, n) => {
-      const edgeIn = n === 0 ? 1.8 : n === liners.length - 1 ? -1.8 : 0;
-      out.set(o.i, { x: Math.min(lx + (edgeIn ? WING_DEPTH : 0), FL + 3), y: clamp(at.y + (n - (liners.length - 1) / 2) * T.lineSpacing + (MID - at.y) * 0.45 + edgeIn, 2, FW - 2) });
+      const edge = n === 0 || n === liners.length - 1;
+      out.set(o.i, { x: Math.min(lx + (edge ? WING_DEPTH : 0), FL + 3), y: this.laneY(n, liners.length, at.y) });
     });
     if (guard > 0) {
       const g = liners.map(o => ({ i: o.i, y: out.get(o.i)!.y })).sort((p, q) => Math.abs(p.y - at.y) - Math.abs(q.y - at.y)).slice(0, 2).sort((p, q) => p.y - q.y);
       g.forEach((o, q) => out.set(o.i, { x: Math.min(at.x + guard, FL - 0.3), y: clamp(at.y + (q ? 2 : -2), 1, FW - 1) }));
     }
-    this.def.forEach((d, i) => { if (d.sweeper && d.stun < 1e8) out.set(i, { x: Math.min(lx + 21, FL + 4), y: at.y * 0.5 + MID / 2 }); });
+    // the first five a little to the open side, the fullback in the middle and much deeper
+    this.def.forEach((d, i) => { if (d.sweeper && d.stun < 1e8) out.set(i, { x: Math.min(lx + d.deep, FL - 1), y: d.deep >= 12 ? at.y * 0.3 + MID * 0.7 : clamp(at.y * 0.5 + MID / 2 + (at.y < MID ? 6 : -6), 4, FW - 4) }); });
     return out;
   }
 
@@ -398,7 +429,7 @@ export class AttackPlay {
     if (this.state !== 'set') return;
     const c = this.att[this.carrier];
     this.ball.mode = 'held'; this.ball.x = c.x; this.ball.y = c.y; this.ball.z = 0;
-    this.state = 'ready'; this.atRuck = true;
+    this.state = 'ready'; this.atRuck = true; this.hideBall = false; this.scrumAnim = null;
     if (quick) { const slow = this.def.filter(d => this.up(d) && !d.sweeper); for (let q = 0; q < 2 && slow.length; q++) this.rng.pick(slow).stun = 0.9; }
   }
 
@@ -486,7 +517,8 @@ export class AttackPlay {
 
   // Their kick-off, coming to us from (fx, fy). The ball is in the air and nobody has it: our men get
   // under it, theirs chase it, and play is live from the moment it is caught or picked up.
-  receiveKick(fx: number, fy: number) {
+  receiveKick(fx: number, fy: number, kind: 'kickoff' | 'dropout' = 'kickoff') {
+    this.recvKind = kind;
     const c = this.att[this.carrier], b = this.ball, rng = this.rng;
     const to = { x: c.x, y: c.y };
     // the catcher is not standing on the spot: he has to move to it
@@ -541,11 +573,23 @@ export class AttackPlay {
       const q = Math.hypot(d.x - c.x, d.y - c.y);
       if (q > far || q < 1.5) continue; // too early and he adjusts; too late and he already has him
       // A good tackler often reads the step and stays on his feet.
-      if (this.rng.chance(clamp((0.3 + (d.sweeper ? 0.45 : 0) + (d.tkl - c.spd) * 0.007 + spam) * this.tkl(c.x), 0.08, 0.92))) continue;
+      // Hard to beat a man with a step: a strong back can, a forward hardly ever (Rocky, 2026-12-01).
+      const agile = FWDS.includes(c.pos) ? -0.2 : (c.str - 70) * 0.012 + (c.spd - 75) * 0.004;
+      if (this.rng.chance(clamp((0.5 + (d.sweeper ? 0.3 : 0) + (d.tkl - 70) * 0.006 - agile + spam) * this.tkl(c.x), 0.15, 0.95))) continue;
       const t = q / (DIVE_V + this.vx);
       this.commit(d, c.x + this.vx * t, c.y + this.vy * t);
       d.fooled = 1;
     }
+    this.ev.push('step');
+  }
+
+  // A quick press on the running side: he gets low and drives into the next tackle (for 1.2 s). Met head
+  // on, he carries the tackler a metre or two before they go down, more for a strong forward with support
+  // close behind him: near the line, that is how a pick-and-go scores. Rocky, 2026-12-01.
+  driveT = 0;
+  drive() {
+    if (this.state !== 'live' || this.ball.mode !== 'held' || this.diveT > 0) return;
+    this.driveT = 1.2; const c = this.att[this.carrier]; c.pose = 'fend'; c.poseT = 1.2;
     this.ev.push('step');
   }
 
@@ -560,7 +604,11 @@ export class AttackPlay {
 
   // How close a tackler gets before he leaves his feet. A good one stays up and tracks his man longer;
   // a poor one goes early, and can be run round.
-  private commitAt(d: Def) { return d.sweeper ? 1.35 : clamp(1.45 + (85 - d.tkl) * 0.012, 1.35, Math.min(COMMIT, 1.95)); }
+  // (Since 2026-12-01 they dive far less: they stay up until they are almost on him and wrap him up standing,
+  // see standTackle; a dive is a short lunge from close in, so it misses less.)
+  private commitAt(d: Def) { return d.sweeper ? 0.95 : clamp(1.0 + (85 - d.tkl) * 0.008, 0.95, 1.3); }
+  // Close enough to tackle without leaving his feet.
+  private standTackle(d: Def, dist: number) { return dist < REACH * 1.25 && d.fooled <= 0 && d.stun <= 0; }
 
   private commit(d: Def, ax: number, ay: number) {
     const dx = ax - d.x, dy = ay - d.y, l = Math.hypot(dx, dy) || 1;
@@ -592,11 +640,11 @@ export class AttackPlay {
       return { kind: 'pass', x: c.x + ux * dist, y: c.y + uy * dist, dist, drop: false, chip: false, box: false, arc: passArc(dist), kk: 'low' };
     }
     const box = this.state === 'ready' && this.atRuck;
-    // a short pull is a chip of 5 to 11 metres; beyond that the range opens out
-    const dist = (box ? (9 + 17 * power) * (0.8 + c.kck / 500) : power < 0.3 ? (5 + 20 * power) * (0.85 + c.kck / 650) : (6 + 49 * power) * (0.75 + c.kck / 400)) * T.kickDist;
+    // a short pull is a chip of 6 to 14 metres; beyond that the range opens out
+    const dist = (box ? (9 + 17 * power) * (0.8 + c.kck / 500) : power < 0.3 ? (6 + 27 * power) * (0.85 + c.kck / 650) : (6 + 49 * power) * (0.75 + c.kck / 400)) * T.kickDist;
     const x = c.x + ux * dist, y = c.y + uy * dist;
     let drop = false;
-    if (!box && c.x >= 55 && x >= FL) {
+    if (!box && c.x >= 78 && x >= FL) { // only from inside their 22
       const yAt = c.y + (y - c.y) * ((FL - c.x) / (x - c.x));
       drop = Math.abs(yAt - MID) < 3.6;
     }
@@ -625,7 +673,7 @@ export class AttackPlay {
     };
     if (a.kind === 'pass') {
       // Good hands put it where it was aimed. Poor hands are a little off, never wildly.
-      const to = turn(Math.max(0, 90 - (c.pas ?? c.hnd)) * 0.002 / T.passAccuracy);
+      const to = turn(Math.max(0, 90 - c.hnd) * 0.002 / T.passAccuracy);
       Object.assign(this.ball, { mode: 'pass', fx: c.x, fy: c.y, tx: to.x, ty: to.y, t: 0, dur: 0.1 + a.dist / T.passSpeed, dist: a.dist, target: -1 });
       this.passer = this.carrier;
       this.ball.target = this.receiver();
@@ -648,8 +696,10 @@ export class AttackPlay {
       }
     }
     if (a.drop) {
-      const dist = Math.hypot(FL - c.x, MID - c.y);
-      const p = clamp(0.9 - (dist - 15) / 45 + (c.kck - 75) / 120 - (pressure ? 0.3 : 0), 0.02, 0.95);
+      // Harder than it was: from the 22 an average kicker gets about two in five, less if the line was off
+      // centre, much less with a man on him.
+      const dist = Math.hypot(FL - c.x, MID - c.y), yAt = c.y + (a.y - c.y) * ((FL - c.x) / Math.max(0.1, a.x - c.x));
+      const p = clamp(0.72 - (dist - 10) / 40 + (c.kck - 75) / 150 - Math.abs(yAt - MID) / POST * 0.2 - (pressure ? 0.35 : 0), 0.02, 0.85);
       this.finish({ k: 'dropgoal', good: rng.chance(p) });
       return;
     }
@@ -695,7 +745,7 @@ export class AttackPlay {
     if (b.mode === 'pass') this.catches++;
     this.only = -1;
     this.koLive = false; this.penLive = false;
-    this.carrier = i; this.passer = -1; b.mode = 'held'; b.x = r.x; b.y = r.y; b.z = 0;
+    this.carrier = i; this.passer = -1; b.mode = 'held'; b.x = r.x; b.y = r.y; b.z = 0; this.runBy = -1;
     this.vx = r.v; this.vy = 0;
     return false;
   }
@@ -712,13 +762,24 @@ export class AttackPlay {
     const kd = KICKS[kk];
     this.chip = kk === 'low'; this.box = kk === 'box'; this.kk = kk; this.kicked = true; this.kickX = c.x;
     // the defence has to see it, turn and get going; nobody starts at full pace
-    for (const d of this.def) { d.react = (d.sweeper ? this.rng.range(0.3, 0.6) : this.rng.range(0.5, 0.9)) + 0.25 * this.ease; d.v = 0; }
+    // (the line has to turn round, which T.turnTime stretches; the deep men are already facing it)
+    // A split second: each man eases up and turns, then accelerates back. A man already running back (the
+    // deep men, anyone covering) keeps going without a check. Rocky, 2026-12-01: "it's just a slow down and
+    // then accelerate backwards". (At a kick-off or a kick for touch they are facing it already.)
+    for (const d of this.def) {
+      const back = d.sweeper || d.st === 'cover';
+      // (a kick-off or a kick for touch: they are facing it, but take a moment to read where it is going)
+      d.react = this.koLive || this.penLive ? this.rng.range(0.3, 0.7) + 0.25 * this.ease : back ? 0 : (this.rng.range(0.12, 0.26) * T.turnTime + 0.1 * this.ease);
+      d.v = back ? this.dspd(d) * 0.7 : 0;
+      d.dx = d.react > 0 && !this.koLive && !this.penLive ? this.lineV : 0;
+      if (this.koLive || this.penLive) d.v = 0; // how fast he was coming forward, which he sheds as he turns
+    }
     this.kickEnd = this.resolveKick(c, L);
-    // Follow the ball beyond touch by a visible 2.4m; referee decisions still use
-    // the exact line crossing in resolveKick rather than this purely visual endpoint.
-    const { x: tx, y: ty, cut } = visibleTouchExit(c, L);
+    // A kick going out on the full flies its whole arc, over the touchline and on into the stand; nobody
+    // can play it once it is over the line (contest() ignores a ball outside the field).
+    const tx = L.x, ty = clamp(L.y, -14, FW + 14), cut = 1;
     Object.assign(this.ball, {
-      mode: 'kick', fx: c.x, fy: c.y, tx: Math.min(tx, FL + IG), ty, t: 0, target: -1, dist,
+      mode: 'kick', fx: c.x, fy: c.y, tx: Math.min(tx, FL + IG + 6), ty, t: 0, target: -1, dist,
       dur: (kd.hang + dist * kd.per) * Math.sqrt(T.kickHeight) * cut, high: kd.arc * T.kickHeight, cut,
     });
   }
@@ -764,7 +825,8 @@ export class AttackPlay {
       return;
     }
     if (this.state === 'maul') { this.mauling(dt); return; }
-    if (this.state === 'set') return; // packed down or lined up, waiting for the ball
+    if (this.state === 'set') { if (this.scrumAnim) this.scrumming(dt); return; } // packed down or lined up, waiting for the ball
+    if (this.state === 'counter') { this.countering(dt); return; }
     if (this.state === 'tackle') { this.tackling(dt); this.breakdown(dt); return; }
     if (this.state === 'ruck') { this.rucking(dt); return; }
     this.live(dt);
@@ -773,6 +835,11 @@ export class AttackPlay {
   // A ball that has been spilled or stolen: show it, then blow the whistle.
   private ending(dt: number) {
     const b = this.ball, p = this.pend!;
+    if (b.mode === 'bounce') {
+      // still rolling on over the line
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= 20 * dt;
+      if (b.z <= 0) { b.z = 0; b.vz = Math.max(0, -b.vz * 0.5); b.vx *= 0.8; b.vy *= 0.8; }
+    }
     if (b.mode === 'spill') {
       b.t += dt;
       const k = Math.min(1, b.t / b.dur);
@@ -792,6 +859,7 @@ export class AttackPlay {
     if (this.script.length && this.ball.mode === 'held' && this.time - this.goT >= this.script[0].t) { const sc = this.script.shift()!; if (sc.kx !== undefined) this.kickTo(sc.kx, sc.ky!); else this.passTo(sc.to); }
     if (this.stepT > 0) this.stepT -= dt;
     if (this.stepCd > 0) this.stepCd -= dt;
+    if (this.driveT > 0) this.driveT -= dt;
     if (this.slowT > 0) this.slowT -= dt;
     const b = this.ball, rng = this.rng, held = b.mode === 'held';
     const c = this.att[this.carrier];
@@ -799,13 +867,15 @@ export class AttackPlay {
     // ball carrier: always runs forward, the thumb only moves him across the field
     if (held) {
       this.att.forEach((m, i) => this.burn(m, i === this.carrier && !this.poise, dt));
-      const top = this.spd(c) * 0.97 * (this.slowT > 0 ? 0.55 : 1) * (this.poise ? 0.4 : 1);
+      if (this.runBy !== this.carrier) { this.runBy = this.carrier; this.runM = 0; }
+      const tire = this.tireOf(c);
+      const top = this.spd(c) * 0.97 * tire * (this.slowT > 0 ? 0.55 : 1) * (this.poise ? 0.4 : 1) * (this.driveT > 0 ? 0.85 : 1); // low and driving is a little slower
       c.v = Math.min(top, c.v + this.acc(c) * dt);
       const dr = clamp(this.drift, -1, 1);
       // sideways speed builds quickly rather than instantly, so a drag feels smooth but goes a long way
       // Sideways: a held drag moves him for as long as it is held; a swipe that is let go carries on for
       // a distance set by the swipe. Either way it builds fast but not instantly, so he cannot zigzag for free.
-      const full = this.spd(c) * T.lateralSpeed;
+      const full = Math.min(this.spd(c), mps(74)) * T.lateralSpeed * tire; // the quick men are not quicker across
       if (dr !== 0) this.latGoal = 0;
       const mine = this.lines.get(this.carrier);
       if (dr !== 0 || this.latGoal !== 0) { this.lines.delete(this.carrier); this.heading.delete(this.carrier); } // the player has taken the wheel
@@ -820,7 +890,7 @@ export class AttackPlay {
       if (this.stepT > 0) { vy = this.stepDir * Math.max(STEP_V, Math.abs(this.lat) + 2); vx *= 0.8; }
       if (this.diveT > 0) { vx = 6.5; vy = 0; } // about a metre and a half, all told
       this.vx = vx; this.vy = vy;
-      c.x += vx * dt; c.y += vy * dt; c.anim += dt * (4 + c.v * 1.6);
+      c.x += vx * dt; c.y += vy * dt; c.anim += dt * (4 + c.v * 1.6); this.runM += Math.hypot(vx, vy) * dt;
       if (c.y < 0 || c.y > FW) { this.finish({ k: 'turnover', x: clamp(c.x, 1, FL - 1), y: clamp(c.y, 0, FW), why: 'touch' }); return; }
       b.x = c.x; b.y = c.y; b.z = 0;
       if (c.x >= FL) { this.state = 'score'; this.scoreT = this.dived && this.diveT > 0 ? 0.5 : 0.55; this.ev.push('good'); return; }
@@ -899,7 +969,7 @@ export class AttackPlay {
       // He runs at full pace until he is nearly level with the ball, then holds just behind it. So the
       // line arrives flat and fast instead of waiting in its starting stagger.
       const lead = b.mode === 'held' ? c.v : top * 0.9;
-      const flat = m.pos === 'HB' ? t.x : focus.x - 1 - 0.8 * Math.abs(this.slot(i) - this.slot(this.carrier));
+      const flat = m.pos === 'HB' ? t.x : focus.x - 1 - 0.8 * Math.min(2, Math.abs(this.slot(i) - this.slot(this.carrier))) - (this.outBack(i) ? 4 : 0);
       const want = crawl ? top * 0.1 : m.x < flat - 0.4 ? top : clamp(lead + (flat - m.x) * 2, top * 0.35, top);
       m.v += clamp(want - m.v, -10 * dt, this.acc(m) * dt);
       m.x += m.v * dt;
@@ -1001,18 +1071,20 @@ export class AttackPlay {
   }
 
   // A live ball going over a line. Returns true if that ended the play.
+  // It has gone out: it carries on over the line for a moment, then the whistle.
+  private whistle(e: PlayEnd) { this.pend = { e, t: 0.6 }; }
   private outOfPlay(): boolean {
     const b = this.ball;
     if (b.y < 0 || b.y > FW) {
       const edge = b.y < 0 ? 0 : FW;
-      if (b.x >= FL) { this.finish({ k: 'dropout', x: 48 }); return true; }
+      if (b.x >= FL) { this.whistle({ k: 'dropout', x: 48 }); return true; }
       // 50:22: kicked from our own half, bounced, and out inside their 22 is our throw
-      if (this.penLive) this.finish({ k: 'lineoutUs', x: clamp(b.x, 5, 95), y: edge, pen: true });
-      else if (this.kicked && this.kickX < 50 && b.x >= 78) this.finish({ k: 'lineoutUs', x: Math.min(b.x, 95), y: edge });
-      else this.finish({ k: 'turnover', x: clamp(b.x, 1, FL - 1), y: edge, why: 'touch' });
+      if (this.penLive) this.whistle({ k: 'lineoutUs', x: clamp(b.x, 5, 95), y: edge, pen: true });
+      else if (this.kicked && this.kickX < 50 && b.x >= 78) this.whistle({ k: 'lineoutUs', x: Math.min(b.x, 95), y: edge });
+      else this.whistle({ k: 'turnover', x: clamp(b.x, 1, FL - 1), y: edge, why: 'touch' });
       return true;
     }
-    if (b.x > FL + IG) { this.finish({ k: 'dropout', x: 48 }); return true; }
+    if (b.x > FL + IG) { this.whistle({ k: 'dropout', x: 48 }); return true; }
     return false;
   }
 
@@ -1020,6 +1092,7 @@ export class AttackPlay {
   // are for this sort of ball. Returns true if open play has stopped (a knock-on, or they have it).
   private contest(ours: number, theirs: number, air = false): boolean {
     const b = this.ball, reach = air ? 2 : 0.95;
+    if (b.y < 0 || b.y > FW || b.x > FL + IG) return false; // over the line: out of play
     let ai = -1, ad = reach, di = -1, dd = reach;
     this.att.forEach((m, i) => { const q = Math.hypot(m.x - b.x, m.y - b.y); if (this.free(m) && i !== this.passer && q < ad) { ad = q; ai = i; } });
     this.def.forEach((d, i) => { const q = Math.hypot(d.x - b.x, d.y - b.y); if (this.up(d) && !d.off && d.st !== 'dive' && q < dd) { dd = q; di = i; } });
@@ -1055,7 +1128,8 @@ export class AttackPlay {
     if (!this.rng.chance(theirs)) { d.stun = 0.6; if (b.mode === 'bounce') this.kickTwist(1.2); return false; }
     b.mode = 'taken'; b.x = d.x; b.y = d.y; b.z = 0;
     if (d.x >= FL) { this.pend = { e: { k: 'dropout', x: 48 }, t: 0.6 }; return true; }
-    this.pend = { e: { k: 'turnover', x: clamp(d.x, 1, FL - 1), y: d.y, why: this.kicked ? 'kick' : 'loose' }, t: 0.6 };
+    if (this.kicked) { this.startCounter(di); return true; } // one of our kicks: they run it back at us
+    this.pend = { e: { k: 'turnover', x: clamp(d.x, 1, FL - 1), y: d.y, why: 'loose' }, t: 0.6 };
     return true;
   }
 
@@ -1095,7 +1169,7 @@ export class AttackPlay {
     if (kicking) {
       // the best-placed man is the catcher, and he stays the catcher unless somebody is clearly nearer
       let best = -1, bq = 1e9;
-      this.def.forEach((d, i) => { if (!this.up(d) || d.off || d.st === 'dive') return; const q = Math.hypot(d.x - tgt.x, d.y - tgt.y) / Math.max(2, this.dspd(d)); if (q < bq) { bq = q; best = i; } });
+      this.def.forEach((d, i) => { if (!this.up(d) || !(d.sweeper || kickers.has(i))) return; const q = Math.hypot(d.x - tgt.x, d.y - tgt.y) / Math.max(2, this.dspd(d)); if (q < bq) { bq = q; best = i; } });
       const cur = this.def[this.catcher];
       if (!(cur && this.up(cur) && Math.hypot(cur.x - tgt.x, cur.y - tgt.y) / Math.max(2, this.dspd(cur)) < bq + 0.4)) this.catcher = best;
     } else this.catcher = -1;
@@ -1113,7 +1187,7 @@ export class AttackPlay {
     const lineX = tgt.x + 3.2;
     // Line defenders mark the attackers in order across the field, so the line slides with the ball.
     const liners = this.def.map((d, i) => ({ d, i })).filter(o => !o.d.sweeper && o.d.stun < 1e8).sort((p, q) => p.d.y - q.d.y);
-    const marks = this.ord.map(i => this.att[i]);
+    const marks = this.ord.filter(i => !this.outBack(i)).map(i => this.att[i]);
     const markY = new Map<number, number>();
     const markMan = new Map<number, Man>();
     // While a called play is running each line defender picks his man and goes at him, decoy or not.
@@ -1121,7 +1195,9 @@ export class AttackPlay {
     const bite = this.playName !== '' && this.time - this.goT < 5;
     liners.forEach((o, n) => {
       const m = marks[Math.round(n * (marks.length - 1) / Math.max(1, liners.length - 1))];
-      markY.set(o.i, m ? m.y : o.d.y);
+      // he follows his man across, but not more than 7 m out of his own lane: the line keeps its width
+      const lane = this.laneY(n, liners.length, tgt.y);
+      markY.set(o.i, clamp(m ? m.y : o.d.y, lane - 7, lane + 7));
       if (m) markMan.set(o.i, m);
     });
 
@@ -1149,20 +1225,8 @@ export class AttackPlay {
         continue;
       }
       let tx: number, ty: number, sp = top;
-      if (kicking) {
-        // Kick chasing takes priority over the normal defensive line. Defenders who
-        // start on the wrong side of a landing point must turn and collect it.
-        if (d.react > 0) { d.react = Math.max(0, d.react - dt); continue; }
-        d.st = 'press';
-        d.v = Math.min(top, d.v + this.acc(d) * dt);
-        const goes = d.sweeper || kickers.has(i);
-        if (i === this.catcher || (goes && b.mode === 'loose')) this.moveTo(d, tgt.x, tgt.y, d.v, dt);
-        else if (goes) this.moveTo(d, tgt.x + 3.5, clamp(tgt.y + (d.y >= tgt.y ? 4.5 : -4.5), 1, FW - 1), d.v, dt);
-        else this.moveTo(d, tgt.x + 4, clamp(d.y, 1, FW - 1), d.v, dt);
-        continue;
-      }
-      if (d.x < tgt.x - 0.6) {
-        // Beaten. The two nearest chase the runner, at their own pace, to where he is going. The others do
+      if (d.x < tgt.x - 0.6 && !kicking) {
+        // Beaten. (Not under a kick: then the kick rules below decide who goes for it.) The two nearest chase the runner, at their own pace, to where he is going. The others do
         // not all follow him: each gets back goal-side of the man he was marking, so the far side of the
         // pitch stays covered and a pass or a cross-kick is not a free run.
         d.st = 'cover';
@@ -1179,7 +1243,22 @@ export class AttackPlay {
         if (hold && dist < this.commitAt(d)) { const t = dist / (DIVE_V + Math.max(0, this.vx)); this.commit(d, c.x + this.vx * t, c.y + this.vy * t); continue; }
       } else if (d.sweeper && !kicking) {
         if (broken || through || dist < 4.5) { d.st = 'press'; const look = clamp(dist / 9, 0.15, 0.6); tx = tgt.x + this.vx * look * 0.5; ty = tgt.y + (hold ? this.vy * look : 0); sp = top; }
-        else { d.st = 'line'; tx = Math.min(d.x, Math.max(tgt.x + 18, d.x - top * dt)); ty = tgt.y * 0.75 + 5; sp = top * 0.7; }
+        else { d.st = 'line'; const want = Math.min(FL - 1, tgt.x + d.deep); tx = d.x > want ? Math.max(want, d.x - top * dt) : Math.min(want, d.x + top * 0.9 * dt); /* back to his depth if he is too close; never behind his own line */ ty = d.deep >= 12 ? tgt.y * 0.4 + MID * 0.6 : tgt.y * 0.75 + 5; sp = top * 0.7; }
+      } else if (b.mode === 'kick' || b.mode === 'bounce' || (b.mode === 'loose' && this.kicked)) {
+        // A kick over the top. He needs a moment to turn, then gets going at his own acceleration.
+        // The sweeper and the two nearest go for the ball; the rest drop back behind it.
+        if (d.react > 0) { d.react -= dt; d.dx = Math.max(0, d.dx - 8 * dt); d.x -= d.dx * dt; d.anim += dt * 6; continue; } // easing up, turning
+        d.st = 'press';
+        // a line man has turned round and gets going more slowly than a man already facing the way he runs
+        d.v = Math.min(top, d.v + this.acc(d) * (d.sweeper || this.koLive || this.penLive ? 1 : T.turnAccel) * dt);
+        const goes = d.sweeper || kickers.has(i);
+        if (i === this.catcher || (goes && b.mode === 'loose')) { this.moveTo(d, tgt.x, tgt.y, d.v, dt); continue; }
+        let to = goes ? { x: tgt.x + 3.5, y: clamp(tgt.y + (d.y >= tgt.y ? 4.5 : -4.5), 1, FW - 1) } : { x: Math.max(d.x, tgt.x - 4), y: d.y }; // in support, not under it
+        // nobody but the catcher goes near where it is coming down: they step round it
+        const ox = d.x - tgt.x, oy = d.y - tgt.y, ol = Math.hypot(ox, oy);
+        if (b.mode === 'kick' && ol < 3) to = { x: tgt.x + (ol > 0.01 ? ox / ol : 1) * 3.4, y: clamp(tgt.y + (ol > 0.01 ? oy / ol : 0) * 3.4, 1, FW - 1) };
+        this.moveTo(d, to.x, to.y, d.v, dt);
+        continue;
       } else if (pressers.has(i) || dist < 2.2) {
         d.st = 'press'; tx = tgt.x + (hold ? this.vx * 0.12 : 0); ty = tgt.y + (hold ? this.vy * 0.2 : 0); sp = top * 0.9;
       } else {
@@ -1188,7 +1267,10 @@ export class AttackPlay {
         ty = markY.get(i) ?? d.y;
         const myLine = lineX + (d.wing ? WING_DEPTH : 0); // a winger holds his depth; he only comes up for a break
         tx = d.x > myLine ? Math.max(myLine, d.x - this.lineV * dt) : d.x;
-        const man = bite && !d.wing ? markMan.get(i) : undefined;
+        // Each man commits to the man he is marking once he is near the ball; that is what leaves the man
+        // coming from out the back unmarked.
+        const mk = markMan.get(i), commit = hold && !!mk && mk !== c && Math.abs(mk.y - c.y) < 11;
+        const man = (bite || commit) && !d.wing ? mk : undefined;
         if (man && man !== c) { const want = Math.max(man.x + 1.2, tgt.x + 0.6); tx = d.x > want ? Math.max(want, d.x - top * 0.8 * dt) : d.x; }
         const slide = clamp(ty - d.y, -top * (man ? 0.95 : 0.7) * dt, top * (man ? 0.95 : 0.7) * dt);
         if (Math.abs(slide) > 0.004 || tx !== d.x) d.anim += dt * 9;
@@ -1197,6 +1279,7 @@ export class AttackPlay {
       }
       const dx = tx - d.x, dy = ty - d.y, l = Math.hypot(dx, dy);
       if (l > 0.1) { const s = Math.min(l, sp * dt); d.x += (dx / l) * s; d.y += (dy / l) * s; d.anim += dt * (4 + sp * 1.6); }
+      if (hold && d.st === 'press' && this.standTackle(d, dist)) { if (this.contact(d, i)) return; continue; }
       if (hold && d.st === 'press' && dist < this.commitAt(d)) {
         const t = dist / (DIVE_V + Math.max(0, this.vx));
         this.commit(d, c.x + this.vx * t, c.y + this.vy * t);
@@ -1219,9 +1302,23 @@ export class AttackPlay {
   private contact(d: Def, di: number): boolean {
     const c = this.att[this.carrier], rng = this.rng;
     // A dive for the line goes under most tackles.
-    if (this.diveT > 0 && rng.chance(0.65)) { d.st = 'miss'; d.t = 1.3; return false; }
+    if (this.diveT > 0 && rng.chance(0.65 / T.goalLineD)) { d.st = 'miss'; d.t = 1.3; return false; }
+    // Driving into him: no bump-off, but he carries the tackler back before they go down.
+    if (this.driveT > 0 && d.x >= c.x - 0.3) {
+      const fwd = FWDS.includes(c.pos), r = { x: c.x, y: c.y };
+      const support = this.att.filter((m, k) => k !== this.carrier && this.free(m) && m.x < r.x + 0.5 && Math.hypot(m.x - r.x, m.y - r.y) < 3.5).length;
+      const push = clamp((fwd ? 0.9 : 0.4) + (c.str - d.tkl) * 0.03 + Math.min(2, support) * 0.35 + rng.range(-0.3, 0.4), 0.2, 2.6);
+      this.ev.push('tackle'); this.driveT = 0;
+      if (c.x < 0) { this.finish({ k: 'tackled', x: c.x, y: c.y, support, who: this.carrier }); return true; }
+      this.toGround(di, 'front');
+      this.tk!.drive = push; this.tk!.dur = Math.max(this.tk!.dur, 0.5 + push * 0.25);
+      this.flash = push > 1.4 ? 'DRIVING!' : ''; this.flashT = push > 1.4 ? 0.8 : 0;
+      return true;
+    }
     // Strength against the tackler's: a strong runner sometimes bumps him off.
-    const bust = clamp((0.09 + (c.str - d.tkl) * 0.006 + (d.x < c.x ? 0.06 : 0)) / this.tkl(c.x), 0.02, 0.6) * (d.sweeper ? 0.5 : 1); // the last man makes his tackles
+    // Bumping a man off is for strong forwards; a back very rarely does it. The last man makes his tackles.
+    const fwd = FWDS.includes(c.pos);
+    const bust = clamp(((fwd ? 0.06 + (c.str - d.tkl) * 0.012 : 0.03 + (c.str - d.tkl) * 0.004) + (d.x < c.x ? 0.05 : 0)) / this.tkl(c.x), 0.01, 0.55) * (d.sweeper ? 0.5 : 1);
     if (rng.chance(bust)) {
       d.st = 'miss'; d.t = 1.3; this.slowT = 0.3; this.breaks++; this.ev.push('break');
       c.pose = 'fend'; c.poseT = 0.35; this.flash = 'BUMPED OFF!'; this.flashT = 0.5;
@@ -1244,10 +1341,11 @@ export class AttackPlay {
 
   // The ball carrier goes to ground: by = the tackler, or -1 if he dived short on his own.
   private toGround(by: number, kind: Tackle['kind']) {
+    this.runBy = -1;
     const c = this.att[this.carrier], d = by >= 0 ? this.def[by] : null;
     this.state = 'tackle'; this.script = []; this.turns = [];
     this.tk = { t: 0, dur: by >= 0 ? T.tackleTime : 0.35, kind, who: this.carrier, by, dir: d && d.y < c.y ? 1 : -1 };
-    this.stepT = 0; this.diveT = 0; this.drift = 0; this.latGoal = 0; this.poise = false;
+    this.stepT = 0; this.diveT = 0; this.driveT = 0; this.drift = 0; this.latGoal = 0; this.poise = false;
     c.job = 2; c.v = 0;
     const at = this.ord.indexOf(this.carrier);
     if (at >= 0) this.ord.splice(at, 1);
@@ -1305,7 +1403,8 @@ export class AttackPlay {
     const k = Math.min(1, tk.t / tk.dur);
     if (k < 0.7) {
       // front-on he is driven back, from the side he is dragged across, from behind he pitches forward
-      if (tk.kind === 'front') c.x -= 1.1 * dt;
+      if (tk.drive) c.x += (tk.drive / (tk.dur * 0.7)) * dt; // driven forward with the tackler on him
+      else if (tk.kind === 'front') c.x -= 1.1 * dt;
       else if (tk.kind === 'side') { c.x += 0.9 * dt; c.y = clamp(c.y + tk.dir * 0.9 * dt, 0.3, FW - 0.3); }
       else c.x += 1.6 * dt;
     }
@@ -1341,6 +1440,167 @@ export class AttackPlay {
       this.ruckEdge = avg(mine.map(m => m.str)) - avg(theirs.map(d => d.tkl)) + (mine.length - theirs.length) * 6;
     }
     this.state = 'ruck'; this.ruckOk = 'wait'; this.ruckT = 0; this.ruckSeq++;
+  }
+
+  // ---- their counterattack ----
+  // They have caught one of our kicks. Play does not stop: their man runs it back at our line with support
+  // either side of him, and ours turn and chase. It ends in a tackle (then the defence box takes over), a
+  // try to them, or the ball going into touch.
+  private startCounter(di: number) {
+    const d = this.def[di], b = this.ball;
+    this.state = 'counter'; this.counter = { by: di, t: 0, passes: 0, cool: 0.8, pass: null };
+    this.koLive = false; this.penLive = false; this.kicked = false; this.chasers = []; this.script = []; this.turns = [];
+    this.lines.clear(); this.heading.clear();
+    b.mode = 'taken'; b.x = d.x; b.y = d.y; b.z = 0;
+    for (const q of this.def) { q.off = false; q.bound = false; if (q.st === 'dive') { q.st = 'miss'; q.t = 0.8; } }
+    d.st = 'press'; d.stun = 0; d.v = Math.min(d.v, this.dspd(d) * 0.5);
+    this.flash = 'COUNTER ATTACK!'; this.flashT = 1.1; this.ev.push('bad');
+  }
+
+  private countering(dt: number) {
+    const k = this.counter!, b = this.ball, rng = this.rng;
+    k.t += dt; k.cool -= dt;
+    // a pass between two of theirs: it flies to the man, who keeps running
+    if (k.pass) {
+      const ps = k.pass, r = this.def[ps.to];
+      ps.t += dt;
+      const f = Math.min(1, ps.t / ps.dur);
+      b.mode = 'pass'; b.x = ps.fx + (r.x - ps.fx) * f; b.y = ps.fy + (r.y - ps.fy) * f; b.z = Math.sin(f * Math.PI) * 0.9;
+      if (f >= 1) { k.by = ps.to; k.pass = null; b.mode = 'taken'; b.z = 0; }
+    }
+    const c = this.def[k.by];
+    // the carrier: straight for our line, bending away from the nearest of ours in front of him
+    if (!k.pass) {
+      const top = this.dspd(c) * 0.95;
+      c.v = Math.min(top, c.v + this.acc(c) * dt);
+      // He swerves round the nearest man in front of him only, and drifts back towards the middle,
+      // where there is room; otherwise he runs straight. Too much swerving and he goes nowhere.
+      let steer = (MID - c.y) / FW * 0.5, nd = 9;
+      for (const m of this.att) {
+        if (!this.free(m) || m.x > c.x + 1 || m.x < c.x - 9) continue;
+        const dy = c.y - m.y, q = Math.hypot(c.x - m.x, dy);
+        if (q < nd) { nd = q; steer = (dy >= 0 ? 1 : -1) * clamp(2.2 / Math.max(1.5, q), 0, 0.55) + (MID - c.y) / FW * 0.3; }
+      }
+      steer = clamp(steer, -0.55, 0.55);
+      if (c.y < 5) steer = Math.max(steer, 0.35); else if (c.y > FW - 5) steer = Math.min(steer, -0.35);
+      c.x -= c.v * Math.sqrt(1 - steer * steer) * dt; c.y += c.v * steer * dt; c.anim += dt * (4 + c.v * 1.6);
+      b.x = c.x; b.y = c.y; b.z = 0;
+      if (c.y < 0 || c.y > FW) { this.pend = { e: { k: 'oppTouch', x: clamp(c.x, 5, 95), y: c.y < 0 ? 0 : FW }, t: 0.8 }; this.flash = 'INTO TOUCH!'; this.flashT = 0.8; this.ev.push('good'); return; }
+      if (c.x <= -1.5) {
+        c.st = 'dive'; c.dx = -1; c.dy = 0; c.t = 9;
+        this.pend = { e: { k: 'oppTry', x: 0, y: c.y }, t: 1.2 }; this.flash = 'TRY TO THEM'; this.flashT = 1.2; this.ev.push('bad');
+        return;
+      }
+    }
+    // their support: the nearest three run with him, either side and a little behind; the rest follow up
+    const near = this.def.map((d, i) => ({ d, i })).filter(o => o.i !== k.by && this.up(o.d))
+      .sort((p, q) => Math.hypot(p.d.x - c.x, p.d.y - c.y) - Math.hypot(q.d.x - c.x, q.d.y - c.y));
+    near.forEach((o, n) => {
+      const d = o.d, top = this.dspd(d) * (n < 3 ? 0.95 : 0.6);
+      d.st = 'press'; d.v = Math.min(top, d.v + this.acc(d) * dt);
+      const side = n % 2 ? 1 : -1, tx = c.x + 2.5 + n * 1.5, ty = clamp(c.y + side * (4 + Math.floor(n / 2) * 4), 2, FW - 2);
+      this.moveTo(d, n < 3 ? tx : Math.max(tx, Math.min(d.x, c.x + 12)), n < 3 ? ty : d.y, d.v, dt);
+    });
+    for (const d of this.def) {
+      if (d.stun > 0 && d.stun < 1e8) d.stun -= dt;
+      if (d.st === 'miss' && d !== c) { d.t -= dt; if (d.t <= 0) d.st = 'press'; }
+    }
+    // ours: they need a moment to turn, then the nearest two chase him down and the rest jog back
+    // between him and our line
+    const free = this.att.map((m, i) => ({ m, i })).filter(o => {
+      if (o.m.down > 1e8) return false;
+      if (o.m.down > 0) { o.m.down -= dt; if (o.m.down > 0) return false; o.m.down = 0; }
+      if (o.m.job !== 0) o.m.job = 0;
+      return true;
+    });
+    const eta = (m: Man) => Math.hypot(m.x - c.x, m.y - c.y) / Math.max(2, this.spd(m));
+    const hunt = new Set(free.slice().sort((p, q) => eta(p.m) - eta(q.m)).slice(0, 2).map(o => o.i));
+    for (const { m, i } of free) {
+      if (k.t < 0.35) { m.v *= Math.max(0, 1 - 4 * dt); continue; } // turning round
+      const top = this.spd(m);
+      m.v = Math.min(top, Math.max(0, m.v) + this.acc(m) * dt);
+      const was = m.x;
+      if (hunt.has(i)) { const lead = Math.min(0.6, Math.hypot(m.x - c.x, m.y - c.y) / 12); this.moveTo(m, c.x - c.v * lead, c.y, m.v, dt); }
+      else this.moveTo(m, Math.min(m.x, c.x - 7), m.y * 0.85 + c.y * 0.15, m.v * 0.55, dt); // blowing after the chase: they jog back
+      m.face = m.x < was - 0.001 ? -1 : 1;
+    }
+    if (k.pass) return;
+    // a tackle: one go each. A missed one leaves our man on the ground and slows their man for a moment.
+    for (const { m } of free) {
+      if (m.down > 0 || k.t < 0.35 || Math.hypot(m.x - c.x, m.y - c.y) > 1.05) continue;
+      // chasing from behind is a much worse tackle than meeting him front-on
+      const p = clamp(T.counterTackle + (m.str - c.tkl) * 0.01 + (c.x < 8 ? 0.2 : 0) + 0.15 * this.ease, 0.25, 0.92) * (m.x > c.x + 0.3 ? 0.55 : 1);
+      if (rng.chance(p)) {
+        c.st = 'miss'; c.t = 2; m.down = 1.2;
+        this.pend = { e: { k: 'oppTackled', x: clamp(c.x, 1, FL - 1), y: c.y }, t: 1.0 };
+        this.flash = 'TACKLED!'; this.flashT = 1; this.ev.push('tackle');
+        return;
+      }
+      m.down = 1.1; c.v *= 0.85; this.flash = 'MISSED!'; this.flashT = 0.6; this.ev.push('bad');
+    }
+    // closed down with a man in support: he passes (at most three times in a counter)
+    const press = free.some(o => o.m.down <= 0 && Math.hypot(o.m.x - c.x, o.m.y - c.y) < 2.8 && o.m.x < c.x + 0.5);
+    if (press && k.passes < 3 && k.cool <= 0) {
+      k.cool = 0.7;
+      const mate = near.slice(0, 3).map(o => o.i).find(j => {
+        const r = this.def[j], gap = Math.abs(r.y - c.y);
+        return this.up(r) && r.x >= c.x - 0.5 && gap > 2 && gap < 10 && free.every(o => Math.hypot(o.m.x - r.x, o.m.y - r.y) > 3);
+      });
+      if (mate !== undefined && rng.chance(0.75)) {
+        const r = this.def[mate], dist = Math.hypot(r.x - c.x, r.y - c.y);
+        k.pass = { to: mate, t: 0, dur: 0.15 + dist / 14, fx: c.x, fy: c.y }; k.passes++;
+        this.ev.push('pass');
+      }
+    }
+    if (k.t > 25) this.pend = { e: { k: 'oppTackled', x: clamp(c.x, 1, FL - 1), y: c.y }, t: 0.3 };
+  }
+
+  // ---- the scrum put-in ----
+  // feed 'us': our halfback stands at the mouth of the scrum with the ball; 'them': their halfback does,
+  // and ours stands off. Formation moves are allowed here: the scrum is still being formed.
+  feedScrum(feed: 'us' | 'them') {
+    if (this.state !== 'set' || this.setKind !== 'scrum' || !this.ruck) return;
+    const r = this.ruck, c = this.att[this.carrier], b = this.ball;
+    const base = { x: c.x, y: c.y };
+    let feeder = -1;
+    if (feed === 'us') { c.x = r.x - 0.1; c.y = r.y + 2.3; }
+    else {
+      feeder = this.def.findIndex(d => d.pos === 'HB' && !d.bound && d.stun < 1e8);
+      if (feeder < 0) feeder = this.def.findIndex(d => !d.bound && !d.sweeper && d.stun < 1e8);
+      const f = this.def[feeder];
+      if (f) { f.x = r.x + 0.1; f.y = r.y + 2.3; }
+      c.x = base.x - 1.5; c.y = base.y - 2;
+    }
+    const h = feed === 'us' ? c : this.def[feeder] ?? c;
+    b.mode = 'ground'; b.x = h.x + (feed === 'us' ? 0.35 : -0.35); b.y = h.y - 0.3; b.z = 0;
+    this.hideBall = false;
+    this.scrumAnim = { feed, t: 0, feeder, base, arrived: -1, ready: false };
+  }
+
+  // Seconds into the put-in when the ball is rolled in and when it reaches the tunnel; then, once the
+  // halfback is round behind his pack, the wait before it is out (or not).
+  static readonly SCRUM_ROLL = [0.55, 0.9] as const;
+  static readonly SCRUM_WAIT = 2;
+
+  private scrumming(dt: number) {
+    const a = this.scrumAnim!, r = this.ruck!, b = this.ball, c = this.att[this.carrier];
+    a.t += dt;
+    const [r0, r1] = AttackPlay.SCRUM_ROLL;
+    const us = a.feed === 'us', h: { x: number; y: number; anim: number } = us ? c : this.def[a.feeder] ?? c;
+    if (a.t < r0) return; // crouched at the mouth, ball in hand
+    if (a.t < r1 && !this.hideBall) {
+      // rolled in along the ground to the middle of the tunnel
+      const f = (a.t - r0) / (r1 - r0), fx = h.x + (us ? 0.35 : -0.35), fy = h.y - 0.3;
+      b.x = fx + (r.x - fx) * f; b.y = fy + (r.y - fy) * f;
+      return;
+    }
+    this.hideBall = true; // it is in among the feet now
+    // the halfback runs round behind his own pack to the base
+    const to = us ? a.base : { x: r.x + 3.4, y: r.y + 0.6 };
+    const sp = us ? this.spd(c) : this.dspd(this.def[a.feeder] ?? this.def[0]);
+    const left = this.moveTo(h, to.x, to.y, sp, dt);
+    if (left < 0.2 && a.arrived < 0) a.arrived = a.t;
+    if (a.arrived >= 0 && a.t >= a.arrived + AttackPlay.SCRUM_WAIT) a.ready = true;
   }
 
   private moveTo(p: { x: number; y: number; anim: number }, tx: number, ty: number, sp: number, dt: number): number {
@@ -1379,7 +1639,7 @@ export class AttackPlay {
       if (d.bound) { this.moveTo(d, d.bx, d.by, top, dt); return; }
       d.st = 'line';
       const s = spots.get(i);
-      if (s) this.moveTo(d, s.x, s.y, top * 0.8, dt);
+      if (s) this.moveTo(d, s.x, s.y, top * 0.8 * T.ruckReset, dt);
     });
     this.spread(dt);
     return nineD;

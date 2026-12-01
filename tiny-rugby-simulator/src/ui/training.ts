@@ -42,7 +42,6 @@ export class TrainingScene implements Scene {
   private ox = SX0;                  // where the ball starts, along the field
   private names: { name: string; pos: string; id: number; skin: number }[] = [];
   private tap0: { x: number; y: number } | null = null; // a finger down on a man mid-play: a tap chooses him, a pull draws his new run
-  private blankTap: { id: number; x: number; y: number } | null = null;
   private turning: { t: number; to: number; x: number; y: number } | null = null; // the change of direction being pulled out
   // A real scrum in the middle of the field, or a real lineout on the top touchline: forwards and all.
   private cfg() { return this.def ? { x: SX0, y: MID, kind: 'scrum' as const } : this.lineout ? { x: SX0, y: 0, kind: 'lineout' as const, set: true, edge: 0 } : { x: SX0, y: MID, kind: 'scrum' as const, set: true }; }
@@ -77,10 +76,11 @@ export class TrainingScene implements Scene {
   }
 
   private pick(slot: number) {
-    this.slot = slot; this.sel = -1; this.drag = null; this.blankTap = null; this.mode = '';
+    this.slot = slot; this.sel = -1; this.drag = null; this.mode = '';
     this.f = this.own[slot] ? copyPlay(this.own[slot]!) : this.fresh(`Play ${slot + 1}`);
     // a play drawn before set plays were for the backs alone has too many marks: it starts again from the standard shape
     if (!this.def && this.f.spots.length !== this.need) this.f = this.fresh(this.f.name, this.f.from);
+    this.f.primary = this.f.ball = undefined; for (const sp of this.f.spots) sp.recv = undefined;
     this.at = 0; this.simulate();
   }
 
@@ -122,6 +122,8 @@ export class TrainingScene implements Scene {
   // Kept the moment it changes: in the career's save, or wherever the caller wants a formation put.
   private keep() {
     if (this.locked) return;
+    this.f.primary = this.f.ball = undefined; // and nobody is marked out or handed the ball: the halfback starts with it
+    for (const sp of this.f.spots) sp.recv = undefined; // nobody is switched off any more: passes say who gets it
     this.simulate();
     if (this.opts.onSave) { this.opts.onSave(copyPlay(this.f)); return; }
     this.own[this.slot] = copyPlay(this.f);
@@ -154,7 +156,7 @@ export class TrainingScene implements Scene {
     if (this.locked) return;
     const board: Rect = [BX, BY, BW, BH];
     // the time slider
-    if (e.t === 'down' && inRect(e, SLIDER)) { this.scrub = e.id; this.drag = null; this.blankTap = null; this.setTime(e); return; }
+    if (e.t === 'down' && inRect(e, SLIDER)) { this.scrub = e.id; this.drag = null; this.setTime(e); return; }
     if (e.id === this.scrub) { this.setTime(e); if (e.t === 'up') this.scrub = -1; return; }
     if (e.t === 'down') {
       if (!inRect(e, board)) return;
@@ -171,32 +173,14 @@ export class TrainingScene implements Scene {
         if (this.mode === 'pass') { if (h >= 0) { this.addPass(h); this.mode = ''; } return; }
         // with a man chosen, a touch on open field is where he runs to from this moment on
         // and it is drawn the way a run is: pull the arrow out to where he should go
-        if (h === -1) { this.blankTap = { id: e.id, x: e.x, y: e.y }; return; }
+        if (h === -1 && this.sel >= 0) { this.drag = { id: e.id, kind: 'route', moved: true }; this.startTurn(e); return; }
         // a finger on a man chooses him, and pulling away from him draws his new run from this moment
         this.sel = h;
         if (h !== -1) { this.tap0 = { x: e.x, y: e.y }; this.drag = { id: e.id, kind: 'route', moved: false }; }
         return;
       }
       if (h !== -1) { this.sel = h; this.drag = { id: e.id, kind: 'move', moved: false }; }
-      else if (this.sel !== -1) this.blankTap = { id: e.id, x: e.x, y: e.y };
-      return;
-    }
-    if (this.blankTap?.id === e.id) {
-      const b = this.blankTap;
-      if (Math.hypot(e.x - b.x, e.y - b.y) <= 6) {
-        if (e.t === 'up') { this.sel = -1; this.blankTap = null; this.drag = null; }
-        return;
-      }
-      this.blankTap = null;
-      if (this.sel < 0) return;
-      this.drag = { id: e.id, kind: 'route', moved: true };
-      if (this.at > 0) this.startTurn(e);
-      else if (!this.def && this.sel < OFF_MARK) this.route(e);
-      if (e.t === 'up') {
-        if (this.turning) { this.turning = null; this.keep(); }
-        else if (this.at === 0) this.keep();
-        this.drag = null;
-      }
+      else if (this.sel >= 0 && this.sel < OFF_MARK && !this.def) { this.drag = { id: e.id, kind: 'route', moved: true }; this.route(e); }
       return;
     }
     const d = this.drag;
@@ -284,12 +268,12 @@ export class TrainingScene implements Scene {
     // Only the run each man is on right now: his first one until a new one has been given, then the newest.
     sn.a.forEach((m, n) => {
       const mark = [...this.marks].find(([, man]) => man === n)?.[0], to = mark ?? OFF_MARK + n;
-      const turn = (this.f.turns ?? []).filter(k => k.to === to && k.t <= Math.round(this.time * 10) / 10 + 0.001).pop();
+      const turn = (this.f.turns ?? []).filter(k => k.to === to && k.t <= this.time + 0.02).pop();
       const sp = mark !== undefined ? this.f.spots[mark] : undefined, first = sp?.path?.[0];
       const end = turn ? { x: this.ox + turn.x, y: OY + turn.y } : first && sp ? { x: this.ox + sp.x + first.x, y: OY + sp.y + first.y } : null;
       if (!end || Math.hypot(end.x - m.x, end.y - m.y) < 1.2 || (!turn && m.x > end.x)) return; // nothing to run, or he has run it
       const inX = (v: number) => clamp(v, BX + 3, BX + BW - 3), inY = (v: number) => clamp(v, BY + 3, BY + BH - 3);
-      const col = mark === undefined || this.f.spots[mark]?.recv !== false ? RECV : DUMMY;
+      const col = n === selMan ? C.gold : (this.f.passes ?? []).some(q => q.to === to && q.t >= this.time) ? RECV : DUMMY;
       this.arrow(g, inX(this.tx(m.x)), inY(this.ty(m.y) - 4), inX(this.tx(end.x)), inY(this.ty(end.y) - 4), col, n === selMan ? 3 : 2);
     });
     sn.d.forEach((d, i) => { const x = this.tx(d.x), y = this.ty(d.y); if (inside(x, y)) drawPlayer(g, x, y, th, i, d.dn ? 'lie' : 'run', anim + i, -1, K); });
@@ -340,7 +324,7 @@ export class TrainingScene implements Scene {
     f.spots.forEach((s, i) => {
       const p = s.path?.[0];
       if (!p || def) return;
-      this.arrow(g, sx(s.x), sy(s.y) - 4, sx(s.x + p.x), sy(s.y + p.y) - 4, s.recv === false ? DUMMY : RECV, i === this.sel ? 3 : 2); // all eligible receivers are yellow, deliberate decoys white
+      this.arrow(g, sx(s.x), sy(s.y) - 4, sx(s.x + p.x), sy(s.y + p.y) - 4, (f.passes ?? []).some(q => q.to === i) ? RECV : DUMMY, i === this.sel ? 3 : 2); // yellow if the ball comes to him, white if not
     });
     [...f.spots.keys()].sort((a, b) => f.spots[a].y - f.spots[b].y).forEach(i => {
       const s = f.spots[i], px = sx(s.x), py = sy(s.y);
@@ -395,18 +379,15 @@ export class TrainingScene implements Scene {
       if (button(game, g, px, 143, pw, 12, 'Done', { size: 6.5 })) this.sel = -1;
     }
     else if (s && !def) {
-      const w = this.who(this.sel), receiving = s.recv !== false;
+      const w = this.who(this.sel), bh = 15, gap = 17, y0 = 70;
       this.chosen(g, px, pw, w, s.path ? 'Run drawn' : 'No run yet');
-      g.label(s.path ? 'Drag to redraw the run' : 'Drag to draw his run', px, 54, 6, C.ink);
-      if (button(game, g, px, 64, pw, 15, receiving ? 'Receiver: on' : 'Dummy runner', { primary: receiving, size: 7 })) {
-        s.recv = receiving ? false : undefined;
-        if (!s.recv && f.primary === this.sel) f.primary = undefined;
-        this.keep();
-      }
-      if (button(game, g, px, 81, pw, 15, f.primary === this.sel ? 'Main receiver *' : 'Main receiver', { primary: f.primary === this.sel, off: s.recv === false, size: 7 })) { f.primary = f.primary === this.sel ? undefined : this.sel; this.keep(); }
-      if (button(game, g, px, 98, pw, 15, f.ball === this.sel ? 'Starts with ball *' : 'Starts with ball', { primary: f.ball === this.sel, size: 6.5 })) { f.ball = f.ball === this.sel ? undefined : this.sel; this.keep(); }
-      if (button(game, g, px, 115, pw, 15, 'Clear run', { off: !s.path, size: 7 })) { s.path = undefined; this.keep(); }
-      if (button(game, g, px, 132, pw, 12, 'Done', { size: 6.5 })) this.sel = -1;
+      g.label(s.path ? 'Drag on the field to redraw it' : 'Drag on the field to draw his run', px, 55, 5.5, C.ink);
+      g.label('Slide the time to change it later', px, 62, 5.5, C.dim);
+      const gets = passes.filter(p => p.to === this.sel);
+      g.label(gets.length ? `Gets a pass at ${gets.map(p => p.t.toFixed(1)).join(', ')} s` : 'No pass to him yet', px, y0 + 2, 6, gets.length ? RECV : C.dim, { bold: gets.length > 0 });
+      g.label(gets.length ? '' : 'Slide the time to give him one', px, y0 + 9, 5.5, C.dim);
+      if (button(game, g, px, y0 + gap, pw, bh, 'Clear run', { off: !s.path, size: 7 })) { s.path = undefined; this.keep(); }
+      if (button(game, g, px, y0 + gap * 2, pw, 12, 'Done', { size: 6.5 })) this.sel = -1;
     } else {
       g.label(def ? 'Defence' : f.name, px, 23, 9, C.gold, { bold: true });
       const lines = def ? ['Drag defenders', 'into position.'] : ['Place the backs: tap one,', 'drag him to move him, drag', 'on the field for his run.'];
@@ -418,8 +399,8 @@ export class TrainingScene implements Scene {
         if (button(game, g, px + 40, 70, 38, 14, 'Lineout', { col: this.lineout ? C.gold : C.panel2, primary: this.lineout, size: 7 }) && !this.lineout) { this.f = this.fresh(f.name, 'lineout'); this.sel = -1; this.keep(); }
       }
       if (!def) {
-        g.rect(px, 92, 12, 2, RECV); g.label('Receiver', px + 16, 89, 6, C.dim);
-        g.rect(px, 102, 12, 2, DUMMY); g.label('Dummy runner', px + 16, 99, 6, C.dim);
+        g.rect(px, 92, 12, 2, RECV); g.label('Gets a pass', px + 16, 89, 6, C.dim);
+        g.rect(px, 102, 12, 2, DUMMY); g.label('Runs without the ball', px + 16, 99, 6, C.dim);
         if (passes.length + (f.kicks?.length ?? 0) + (f.turns?.length ?? 0)) { if (button(game, g, px, 120, pw, 13, `Clear passes, kicks, runs`, { size: 6 })) { f.passes = f.kicks = f.turns = undefined; this.keep(); } }
         else g.label('Slide the time to add passes', px, 122, 5.5, C.dim);
       }

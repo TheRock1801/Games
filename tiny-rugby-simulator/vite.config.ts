@@ -10,7 +10,7 @@ import { TEAMS } from './src/data/teams';
 // "Publish to the game" in the portal posts the tuning here, and it is written to src/tuned.json.
 // That file is part of the game, so published settings apply on every device and in the built app.
 const devPortal = (): Plugin => ({
-  name: 'trs-dev-portal',
+  name: 'try-time-dev-portal',
   apply: 'serve',
   configureServer(server) {
     // The dev server is opened to the local network so a phone can load the game. The portal is not for
@@ -24,8 +24,8 @@ const devPortal = (): Plugin => ({
       }
       next();
     });
-    // Local development only: turn browser character drafts into a source-controlled
-    // roster override file. The same /__dev/ network restriction protects this endpoint.
+    // The character studio's Publish: browser drafts become src/data/roster-overrides.json, part of the game.
+    // Local only (the /__dev/ guard above). Only names, featured, age, skin and the five ratings are accepted.
     server.middlewares.use('/__dev/publish-rosters', (req, res) => {
       if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
       let body = '', size = 0;
@@ -45,7 +45,7 @@ const devPortal = (): Plugin => ({
               for (const [key, value] of Object.entries(patch)) {
                 if (key === 'name' && typeof value === 'string' && value.trim().length > 0 && value.length <= 70) changes.name = value.trim();
                 else if (key === 'star' && typeof value === 'boolean') changes.star = value;
-                else if (['age','sta','hnd','pas','kck','tkl','skin'].includes(key) && typeof value === 'number' && Number.isInteger(value)) {
+                else if (['age', 'skin', 'spd', 'str', 'hnd', 'kck', 'sta'].includes(key) && typeof value === 'number' && Number.isInteger(value)) {
                   const lo = key === 'age' ? 16 : key === 'skin' ? 0 : 1, hi = key === 'age' ? 50 : key === 'skin' ? 3 : 99;
                   if (value < lo || value > hi) throw new Error('Out of range');
                   changes[key] = value;

@@ -2,9 +2,7 @@
 // Starting a new career never touches another one. Saves from before there were slots (one club career
 // and one World Cup, each under a fixed key) are moved into slots the first time the list is read.
 import type { Store } from '../engine/game';
-import type { Career, Player } from './types';
-import { ovr } from './players';
-import { clamp } from '../engine/rng';
+import type { Career } from './types';
 import { CUP_KEY, SAVE_KEY, START_YEAR, activeComp, activeTeamId } from './career';
 import { standings } from './competition';
 import { COMP_NAMES } from '../data/teams';
@@ -17,28 +15,9 @@ function readIndex(store: Store): string[] {
   try { const a = JSON.parse(store.get(INDEX_KEY) ?? '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch { return []; }
 }
 
-// Upgrade pre-TRS careers without touching their save IDs, fixtures, credits or recruits.
-// Convert the old Strength skill into Tackling, and split old Handling into Handling + Passing.
-export function migratePlayer(p: Player): Player {
-  const old = p as Player & { spd?: number; str?: number };
-  if (!Number.isFinite(p.tkl)) p.tkl = clamp(Math.round((old.str ?? 65) * 0.75 + p.sta * 0.25), 25, 99);
-  if (!Number.isFinite(p.pas)) p.pas = clamp(Math.round(p.hnd * 0.7 + (['HB', 'FH'].includes(p.pos) ? p.kck * 0.3 : p.hnd * 0.3)), 25, 99);
-  delete old.spd; delete old.str;
-  if (!Number.isFinite(p.xp)) p.xp = 0;
-  if (!Number.isFinite(p.points)) p.points = 0;
-  p.pot = Math.max(p.pot, ovr(p));
-  return p;
-}
 function parse(raw: string | null): Career | null {
   if (!raw) return null;
-  try {
-    const c = JSON.parse(raw) as Career;
-    if (!c || c.v !== 1 || !c.teams || !c.comps) return null;
-    for (const t of Object.values(c.teams)) t.roster.forEach(migratePlayer);
-    c.market?.forEach(migratePlayer);
-    delete (c as Career & { morale?: number }).morale;
-    return c;
-  } catch { return null; }
+  try { const c = JSON.parse(raw) as Career; return c && c.v === 1 && c.teams && c.comps ? c : null; } catch { return null; }
 }
 
 const newId = (ids: string[]) => { let n = Date.now().toString(36); while (ids.includes(n)) n += 'x'; return n; };
