@@ -380,7 +380,9 @@ export class MatchScene implements Scene {
       return { x: xLim(Math.max(wantX, c.x - view + 6)), y: clamp((a ? (c.y + clamp(a.y, 0, FW)) / 2 : c.y) * this.sy - VIEW_H / 2, top, bottom) };
     }
     const fx = usePlay ? m.play!.ball.x : m.spot.x, fy = usePlay ? m.play!.ball.y : m.spot.y;
-    return { x: xLim(fx - view * T.camLead), y: clamp(fy * this.sy - VIEW_H / 2, top, bottom) };
+    // running the other way in a counterattack: keep the space they are running into in view
+    const lead = usePlay && m.play!.state === 'counter' ? 1 - T.camLead : T.camLead;
+    return { x: xLim(fx - view * lead), y: clamp(fy * this.sy - VIEW_H / 2, top, bottom) };
   }
 
   snapCam() { const c = this.camTarget(); this.camX = c.x; this.camY = c.y; }
@@ -545,6 +547,18 @@ export class MatchScene implements Scene {
     g.rect(px + 3, near - tall - 1, 4, 3, C.gold); g.rect(px + 2, far - tall - 1, 3, 2, C.gold);
   }
 
+  // The posts as seen from straight above, for kicks at goal: a crossbar lying on the goal line between two
+  // upright pads, with the gap between them lit, so it is obvious where the ball has to cross.
+  private flatPosts(g: Gfx, x: number, lit: boolean) {
+    const px = this.X(x), far = this.Y(MID - POST), near = this.Y(MID + POST), white = '#FBF8EE', edge = '#1C2327';
+    const pad = x === 0 ? this.m.us.c1 : this.them.c1;
+    // the target: the gap between the posts, lit right through the in-goal
+    if (lit) { const pulse = 0.28 + 0.12 * Math.sin(this.now * 5); g.rect(px - 10, far, this.X(x + IG) - px + 10, near - far, C.gold, pulse); g.rect(px - 10, far, this.X(x + IG) - px + 10, 1, C.gold, 0.9); g.rect(px - 10, near - 1, this.X(x + IG) - px + 10, 1, C.gold, 0.9); }
+    g.rect(px - 2, far - 1, 5, near - far + 2, edge);
+    g.rect(px - 1, far, 3, near - far, white);
+    for (const y of [far, near]) { g.rect(px - 4, y - 4, 9, 9, edge); g.rect(px - 3, y - 3, 7, 7, pad); g.rect(px - 1, y - 1, 3, 3, white); }
+  }
+
   private drawPlay(g: Gfx, p: AttackPlay) {
     const us = this.m.us, th = this.them, k = this.k, b = p.ball;
     const held = b.mode === 'held', st = p.state, moving = st !== 'ready' || p.atRuck;
@@ -579,6 +593,10 @@ export class MatchScene implements Scene {
         else if (a.pose === 'fend') pose = 'fend';
         else if (!moving || (has && st === 'ready')) pose = 'stand';
         else if (st === 'ready' || st === 'ruck' || st === 'tackle' || st === 'set' || st === 'maul') pose = this.still(a) ? 'stand' : 'run';
+        // rolling the ball into the scrum
+        const sa = p.scrumAnim;
+        if (sa && sa.feed === 'us' && i === p.carrier && sa.t > AttackPlay.SCRUM_ROLL[0] - 0.15 && sa.t < AttackPlay.SCRUM_ROLL[1]) pose = 'pass';
+        if (st === 'counter') face = a.face ?? -1; // turned round, chasing back
         if (has && p.stepT > 0) for (let n = 1; n <= 2; n++) g.rect(px - 4 * k, py - 11 * k - p.stepDir * n * 4, 8 * k, 9 * k, us.c1, 0.3 / n);
         drawPlayer(g, px, py, us, a.skin, pose, a.anim, face, k);
         if (has || (tk && tk.who === i && tkK < 0.7) || (st === 'score' && i === p.carrier)) {
@@ -602,6 +620,7 @@ export class MatchScene implements Scene {
       else if (d.st === 'dive') { pose = 'dive'; face = d.dx >= 0 ? 1 : -1; }
       else if (d.st === 'miss') pose = d.t < 0.6 ? 'kneel' : 'lie';
       else if (d.bound) pose = Math.hypot(d.x - d.bx, d.y - d.by) > 0.6 ? 'run' : p.setKind === 'lineout' ? 'stand' : 'wrap';
+      else if (p.scrumAnim && p.scrumAnim.feed === 'them' && p.scrumAnim.feeder === i && p.scrumAnim.t > AttackPlay.SCRUM_ROLL[0] - 0.15 && p.scrumAnim.t < AttackPlay.SCRUM_ROLL[1]) pose = 'pass';
       else if (!moving || d.stun > 0) pose = 'stand';
       else if (st !== 'live') pose = this.still(d) ? 'stand' : 'run';
       else if (d.st === 'cover') face = 1;
@@ -614,9 +633,8 @@ export class MatchScene implements Scene {
     list.sort((a, q) => a.y - q.y).forEach(s => s.f());
 
     // the ball when nobody has it in hand
-    const fd = this.m.mode === 'scrum' && this.m.feeder >= 0 ? p.def[this.m.feeder] : null;
-    if (fd) drawMatchBall(g, this.X(fd.x) - 5 * k, this.Y(fd.y) - 7 * k, k);
-    else if (b.mode === 'ground' && st !== 'tackle' && p.setKind !== 'lineout') drawMatchBall(g, this.X(b.x), this.Y(b.y) - 1, k);
+    // (at a scrum the ball is in the halfback's hands, then rolled in, then hidden in the feet until it comes out)
+    if (b.mode === 'ground' && st !== 'tackle' && p.setKind !== 'lineout' && !p.hideBall) drawMatchBall(g, this.X(b.x), this.Y(b.y) - 1, k);
     else if (b.mode === 'pass' || b.mode === 'kick' || b.mode === 'bounce' || b.mode === 'loose' || b.mode === 'spill') {
       if (b.mode === 'kick') {
         // where it is coming down, so the chase can be read
@@ -630,7 +648,8 @@ export class MatchScene implements Scene {
     const bt = this.touch('ball');
     if (this.m.mode === 'play' && bt && held && (st === 'ready' || st === 'live')) this.drawAim(g, p, bt);
     if (p.flashT > 0) g.label(tc(p.flash), this.X(b.x), this.Y(b.y) - 38 * k, 9, C.gold, { align: 1, bold: true });
-    if (st === 'live' && b.mode === 'kick' && b.fx > b.tx) g.label('Their kick-off: get under it', W / 2, TOP + 4, 8, C.ink, { align: 1, bold: true, a: 0.9 });
+    if (st === 'live' && b.mode === 'kick' && b.fx > b.tx) g.label(p.recvKind === 'dropout' ? 'Their drop-out: get under it' : 'Their kick-off: get under it', W / 2, TOP + 4, 8, C.ink, { align: 1, bold: true, a: 0.9 });
+    if (st === 'counter') g.label('They are running it back: your men will tackle', W / 2, TOP + 4, 8, C.ink, { align: 1, bold: true, a: 0.9 });
     if (p.canDive() && st === 'live') g.label('Swipe forward to dive', this.X(c.x), this.Y(c.y) + 6, 7, C.ink, { align: 1, a: 0.9 });
   }
 
@@ -734,6 +753,7 @@ export class MatchScene implements Scene {
   // Nothing sits over the pitch in open play. Before the ball is played there is the set-play button,
   // and for the first few phases a reminder of what each thumb does.
   private drawControls(g: Gfx, p: AttackPlay) {
+    if (p.state === 'counter') { g.label('Their counterattack', W / 2 - 36, 3.5, 7, C.red, { align: 2 }); return; }
     g.label(p.att[p.carrier].name, W / 2 - 36, 3.5, 7, C.gold, { align: 2 });
     g.label(`Phase ${this.m.phase}`, W / 2 + 36, 3.5, 7, C.dim);
     if (p.state === 'maul') {
@@ -808,21 +828,51 @@ export class MatchScene implements Scene {
     });
   }
 
+  // The defence box: their possession, played out on a small bird's-eye view of the whole pitch. Their
+  // attacking line and our defensive line face each other and edge towards our line (on the left) as the
+  // phases go by, until they lose the ball or score. The latest events are written underneath.
   private drawSim(g: Gfx) {
-    const m = this.m, s = m.sim!;
-    g.card(30, 20, 260, 146, C.dark, 0.94); g.rect(31, 20, 258, 2, this.them.c1);
-    g.label(`${tc(this.them.name)} attack`, W / 2, 26, 12, C.gold, { align: 1, display: true });
-    const n = Math.min(s.lines.length, Math.floor(m.simT / 0.8) + 1);
-    const first = Math.max(0, n - 7);
+    const m = this.m, s = m.sim!, th = this.them, us = m.us;
+    g.card(26, 18, 268, 150, C.dark, 0.95); g.rect(27, 18, 266, 2, th.c1);
+    g.label('Defence', W / 2, 23, 12, C.gold, { align: 1, display: true });
+    // where the attack has got to: eases from one event's spot to the next, so the lines creep forward
+    const STEP = 0.8, f = m.simT / STEP, n = Math.min(s.lines.length, Math.floor(f) + 1);
+    const i1 = Math.min(s.track.length - 1, Math.floor(f)), i0 = Math.max(0, i1 - 1);
+    const e = i1 >= s.track.length - 1 && f >= s.track.length - 1 ? 1 : Math.min(1, f - Math.floor(f)), ease = e * e * (3 - 2 * e);
+    const ax = s.track.length ? s.track[i0] + (s.track[i1] - s.track[i0]) * (i1 === i0 ? 1 : ease) : 50;
+    // the pitch: in-goals, try lines, 22s, halfway, touchlines
+    const fw = 184, fh = Math.round(fw * FW / (FL + 2 * IG)), fx = W / 2 - fw / 2, fy = 37;
+    const px = (x: number) => fx + (x + IG) / (FL + 2 * IG) * fw, py = (y: number) => fy + y / FW * fh;
+    g.rect(fx - 2, fy - 2, fw + 4, fh + 4, PITCH.edge);
+    for (let i = 0; i < 10; i++) g.rect(px(i * 10), fy, px((i + 1) * 10) - px(i * 10) + 1, fh, i % 2 ? PITCH.b : PITCH.a);
+    g.rect(px(-IG), fy, px(0) - px(-IG), fh, PITCH.goal); g.rect(px(FL), fy, px(FL + IG) - px(FL), fh, PITCH.goal);
+    g.rect(px(-IG), fy, 2, fh, us.c1); g.rect(px(FL + IG) - 2, fy, 2, fh, th.c1);
+    for (const [x, a] of [[0, 1], [22, 0.6], [50, 0.8], [78, 0.6], [FL, 1]] as const) g.rect(Math.round(px(x)), fy, 1, fh, C.ink, a);
+    g.rect(fx, fy, fw, 1, C.ink, 0.8); g.rect(fx, fy + fh - 1, fw, 1, C.ink, 0.8);
+    // the posts, from above
+    for (const x of [0, FL]) { g.rect(Math.round(px(x)) - 1, py(MID - POST * 1.6), 3, Math.max(2, py(MID + POST * 1.6) - py(MID - POST * 1.6)), '#FBF8EE'); }
+    // the two lines: theirs with the ball, ours a few metres nearer our line. Men are small blocks in kit.
+    const scored = /TRY TO/.test(s.lines[n - 1] ?? '');
+    const dx = scored ? Math.min(3.5, ax + 1) : 3.5;
+    const men = 10, top = 4, bot = FW - 4;
+    for (let k = 0; k < men; k++) {
+      const y = top + (bot - top) * k / (men - 1), wob = Math.sin(this.now * 7 + k * 1.7) * 0.4;
+      const ay = py(y + wob), dy = py(y + 1.2 - wob);
+      const stag = Math.abs(k - men / 2 + 0.5) * 0.35; // a shallow arrowhead: the middle of each line leads
+      g.rect(Math.round(px(ax - dx - 0.6 + stag)) - 1, dy - 2, 3, 4, us.c1); g.rect(Math.round(px(ax - dx - 0.6 + stag)) - 1, dy, 3, 1, us.c2);
+      g.rect(Math.round(px(ax + 0.6 + stag)) - 1, ay - 2, 3, 4, th.c1); g.rect(Math.round(px(ax + 0.6 + stag)) - 1, ay, 3, 1, th.c2);
+    }
+    // the ball, moving along their line as they work it from side to side
+    const by = MID + Math.sin(this.now * 1.3) * (FW / 2 - 8);
+    g.rect(Math.round(px(ax + 0.2)) - 1, py(by) - 1, 3, 2, '#F4E3B8'); g.frame(Math.round(px(ax + 0.2)) - 2, py(by) - 2, 5, 4, C.dark);
+    g.label('Your line', fx, fy + fh + 3, 6.5, C.dim); g.label(`${tc(th.name)} attacking`, fx + fw, fy + fh + 3, 6.5, C.dim, { align: 2 });
+    // the last two things that happened
+    const first = Math.max(0, n - 2);
     for (let i = first; i < n; i++) {
       const hot = /TRY|GOAL|3 POINTS|CONVERTED$/.test(s.lines[i]) && !/MISS/.test(s.lines[i]);
-      g.label(tc(s.lines[i]), 42, 46 + (i - first) * 12, 8, hot ? C.red : /YOUR|YOU /.test(s.lines[i]) ? C.gold : C.ink);
+      g.label(tc(s.lines[i]), W / 2, fy + fh + 13 + (i - first) * 11, i === n - 1 ? 9 : 7.5, hot ? C.red : /YOUR|YOU /.test(s.lines[i]) ? C.gold : i === n - 1 ? C.ink : C.dim, { align: 1, bold: i === n - 1 });
     }
-    const bx = 60, bw = 200, by = 136;
-    g.rect(bx, by, bw, 6, PITCH.a); g.rect(bx, by, 1, 6, C.ink); g.rect(bx + bw - 1, by, 1, 6, C.ink); g.rect(bx + bw / 2, by, 1, 6, C.ink, 0.6);
-    g.rect(bx + (s.track[n - 1] / 100) * bw - 1, by - 2, 3, 10, C.gold);
-    g.label('Your line', bx, by + 8, 6.5, C.dim); g.label('Their line', bx + bw, by + 8, 6.5, C.dim, { align: 2 });
-    g.label('Tap to skip', W / 2, 154, 7, C.dim, { align: 1 });
+    g.label('Tap to skip', W / 2, 159, 6.5, C.dim, { align: 1 });
   }
 
   private drawFullTime(g: Gfx) {
@@ -872,8 +922,9 @@ export class MatchScene implements Scene {
   private drawGoalKick(g: Gfx) {
     const m = this.m, k = m.pk!, sc = this.k, conv = k.kind === 'conv';
     const fx = this.X(k.from.x), fy = this.Y(k.from.y);
+    // posts from directly above, on the grass (drawn first: nothing stands in front of them)
+    this.flatPosts(g, FL, k.phase === 'wait' || k.phase === 'aim'); this.flatPosts(g, 0, false);
     const list: { y: number; f: () => void }[] = [
-      { y: MID - POST, f: () => { this.posts(g, 0); this.posts(g, FL); } },
       { y: k.from.y, f: () => drawPlayer(g, fx - 5 * sc, fy, m.us, 1, k.phase === 'fly' || k.phase === 'over' ? 'pass' : 'stand', 0, 1, sc) },
     ];
     // their charger: on the goal line until the thumb goes down, then coming hard
@@ -898,9 +949,15 @@ export class MatchScene implements Scene {
     if (t) { g.frame(t.x0 - 4, t.y0 - 4, 9, 9, C.ink); g.rect(t.x - 2, t.y - 2, 5, 5, C.gold, 0.8); }
     if (a) {
       // the line is where the ball goes in still air; the wind will move it, so aim off
+      // drawn flat along the grass, like the posts, so where it crosses the goal line is plain to see
       const reach = a.x >= FL, ex = this.X(a.x), ey = this.Y(a.y);
-      this.dots(g, fx, fy, ex, ey, a.arc, 16, reach ? C.gold : C.ink, true);
-      g.frame(ex - 5, ey - 3, 11, 7, reach ? C.gold : C.ink);
+      const f0 = (FL - k.from.x) / Math.max(0.1, a.x - k.from.x), yAt = reach ? k.from.y + (a.y - k.from.y) * f0 : 0;
+      // gold only if it would go between the posts and over the bar in still air
+      const onTarget = reach && Math.abs(yAt - MID) < POST && Math.sin(Math.min(1, f0) * Math.PI) * a.arc >= 3;
+      const col = !reach ? C.ink : onTarget ? C.gold : C.red;
+      for (let i = 1; i <= 22; i++) { const f = i / 22; g.rect(fx + (ex - fx) * f - 1, fy + (ey - fy) * f - 1, 2, 2, col); }
+      g.frame(ex - 5, ey - 3, 11, 7, col);
+      if (reach) { const cx = this.X(FL), cy = this.Y(yAt); g.frame(cx - 4, cy - 4, 9, 9, col); g.rect(cx - 1, cy - 1, 3, 3, col); }
       if (!reach) g.label('Not far enough: pull back further', W / 2, H - 33, 8, C.red, { align: 1, bold: true });
     }
     g.rect(this.left, H - 19, this.vw, 19, C.dark, 0.62);

@@ -44,11 +44,18 @@ export const THEMES: Theme[] = [
     c: { bg: '#E76F38', panel: '#176B70', panel2: '#22868C', ink: '#F7F1E4', dim: '#FBE3C8', gold: '#F4BE46', red: '#25333A', green: '#7BC47F', blue: '#0E474B', dark: '#25333A' },
     pitch: { a: '#4FA868', b: '#479C5F', goal: '#3C8A52', edge: '#2F6E42' },
   },
+  { // 4: The Rugby Simulator (2026-12-01): bright royal blue, bright orange to press, a vivid pitch.
+    // Orange on this blue reads at small sizes (about 4:1), which it would not on teal.
+    name: 'Bright blue and orange', sans: SANS_BLOCK, display: 'TTBlock, TTDisplay, sans-serif',
+    c: { bg: '#2446A8', panel: '#1C3A8F', panel2: '#3159C4', ink: '#FFF8EC', dim: '#BFD0FF', gold: '#FF8A1E', red: '#FF5A78', green: '#7CE07A', blue: '#13286A', dark: '#101C3D' },
+    pitch: { a: '#5ACB5E', b: '#50BE54', goal: '#44A94A', edge: '#2C7F3B' },
+  },
 ];
 
 // The live colours and fonts. Code reads C.gold and so on; switching theme rewrites them in place.
-// Starts on the game's chosen theme: teal and orange (Rocky's pick, 2026-11-23).
-const START = 1;
+// Starts on the game's chosen theme: bright blue and orange for the Rugby Simulator rebrand (2026-12-01).
+// Teal and orange (theme 1) was Rocky's pick on 2026-11-23, before he asked for brighter colours.
+const START = 4;
 export const C: Palette = { ...THEMES[START].c };
 export const PITCH = { ...THEMES[START].pitch };
 export const FONTS = { sans: THEMES[START].sans, display: THEMES[START].display };

@@ -1,5 +1,6 @@
 import { Rng, clamp } from '../engine/rng';
 import { FW } from './attack';
+import { T } from '../config';
 
 // The other team's possessions are simulated. x is metres from OUR try line; they attack towards 0.
 export interface OppStart { x: number; kind: 'kickoff' | 'turnover' | 'kick' | 'penalty' | 'lineout' | 'scrum' }
@@ -38,7 +39,8 @@ export function simOpp(st: OppStart, o: { name: string; att: number; def: number
       if (rng.chance(0.25)) { say('THEY KICK OUT. YOUR LINEOUT'); return out({ k: 'lineout', x: nx, y: rng.chance(0.5) ? 0 : FW }); }
       say('THEY KICK LONG. YOU FIELD IT'); return out({ k: 'open', x: nx, y: y() });
     }
-    x -= Math.max(-4, rng.norm(7.2 + adv / 8, 6));
+    // our goal-line defence: the last ten metres come much harder
+    x -= Math.max(-4, rng.norm(7.2 + adv / 8, 6)) / (x < 12 ? T.goalLineD : 1);
     clock += rng.range(22, 38); phases++;
     if (x <= 0) {
       x = 0; pts += 5; tries++;
@@ -50,7 +52,7 @@ export function simOpp(st: OppStart, o: { name: string; att: number; def: number
       return out({ k: 'kickoffThem' });
     }
     x = clamp(x, 1, 99);
-    const r = rng.next(), pTO = clamp(0.12 - adv / 500 + (x < 22 ? 0.04 : 0), 0.07, 0.32);
+    const r = rng.next(), pTO = clamp(0.12 - adv / 500 + (x < 22 ? 0.04 : 0) + (x < 10 ? 0.05 * T.goalLineD : 0), 0.07, 0.4);
     if (r < pTO) {
       const t = rng.next();
       if (t < 0.4) { say(`KNOCK ON! YOUR SCRUM - ${where(x)}`); return out({ k: 'scrum', x: Math.max(5, x), y: y() }); }

@@ -71,15 +71,24 @@ export function demo(game: Game, name: string): boolean {
   // ready = the halfback at the base of a ruck that formed in play. play = a pass in flight.
   // step = a sidestep beating a tackler. tackle = a tackle half made. ruckform = bodies arriving.
   // kick = a kicked ball on its first bounce. runs = the line on the move while the ball is still at the ruck.
-  const inPlay = ['kickoff', 'touchkick', 'maul', 'ready', 'play', 'step', 'tackle', 'tackle1', 'tackle3', 'ruckform', 'kick', 'runs'].includes(name);
-  const target = (inPlay ? 'play' : name) as Mode;
+  const inPlay = ['counter', 'kickoff', 'touchkick', 'maul', 'ready', 'play', 'step', 'tackle', 'tackle1', 'tackle3', 'ruckform', 'kick', 'runs'].includes(name);
+  const target = (inPlay ? 'play' : name.startsWith('scrum') ? 'scrum' : name) as Mode;
+  // scrumroll = the ball being rolled in; scrumrun = the halfback running round behind his pack
+  const scrumAt = name === 'scrumroll' ? 0.72 : name === 'scrumrun' ? 1.15 : 0;
+  let kicked: unknown = null;
   const scene = new MatchScene(game, sideFromTeam(c.teams.AKL), sideFromTeam(c.teams.SYD), false, 11, () => game.go(hub()));
   const m = scene.m;
   let live = 0, stepped = 0;
   for (let i = 0; i < 300000; i++) {
-    if (m.mode === target && !inPlay && (target !== 'ruck' || m.timing)) break;
+    if (m.mode === 'scrum' && target === 'scrum' && m.scrumFeed !== 'us') { m.update(1 / 30); continue; } // wait for one of ours
+    if (m.mode === target && !inPlay && (target !== 'ruck' || m.timing) && (target !== 'scrum' || (m.play?.scrumAnim?.t ?? 9) >= scrumAt)) break;
     if (m.mode === 'play') {
       const p = m.play!;
+      if (name === 'counter') {
+        if (p.state === 'counter' && p.counter!.t > 1.4) break;
+        // a long kick down the middle, straight to their deep men
+        if (p.phase > 1 && p.state === 'ready' && kicked !== p) { kicked = p; p.release(1, 0, 0.95); }
+      }
       if (p.state === 'maul') { if (name === 'maul' && p.maulT > 1.2) break; if (name !== 'maul') p.playMaul(); }
       if (p.penKick && p.koOnly) { if (name === 'touchkick') break; p.release(0.55, -1, 0.7); }
       else if (p.koOnly) { if (name === 'kickoff') break; p.release(1, 0.2, 0.6); }

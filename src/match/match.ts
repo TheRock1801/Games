@@ -64,7 +64,7 @@ export class Match {
   mode: Mode = 'banner';
   play: AttackPlay | null = null;
   timing: Timing | null = null; timingKind: 'ruck' = 'ruck'; private holdT = 0;
-  lo: Lineout | null = null; scrumT = 0;
+  lo: Lineout | null = null;
   scrumFeed: 'us' | 'them' = 'us'; // whose put-in the scrum is
   tkick: LongKick | null = null;   // a penalty kick for touch
   ruckIntro = 0;                   // seconds of the CONTESTED call still to run
@@ -137,6 +137,14 @@ export class Match {
 
   private ourBall(cfg: StartCfg) { if (!this.clockCheck()) this.startPlay(cfg); }
 
+  // Their 22 drop-out: kicked long from their 22, it comes down around ours and has to be caught. Missing
+  // a drop goal or kicking dead hands them this, so it costs us a lot of ground.
+  dropOut() {
+    if (this.clockCheck()) return;
+    this.startPlay({ x: this.rng.range(19, 27), y: this.rng.range(FW * 0.2, FW * 0.8), kind: 'open' });
+    this.play!.receiveKick(78, MID, 'dropout');
+  }
+
   // A fresh passage of play from a restart. Once it is going, tackles and rucks happen inside it:
   // the same players carry on from where they are until we score or lose the ball.
   startPlay(cfg: StartCfg, mode: Mode = 'play') {
@@ -175,17 +183,15 @@ export class Match {
   // ball comes out. The side feeding it nearly always wins it.
   startScrum(feed: 'us' | 'them' = 'us') {
     if (this.clockCheck()) return;
-    this.clock += 60; this.scrumT = 1.9; this.scrumFeed = feed;
+    this.clock += 60; this.scrumFeed = feed;
     const s = this.spot;
     // the players who will play the next phase are the ones in the scrum: nothing is reset when it ends
     this.startPlay({ x: s.x, y: clamp(s.y, 6, FW - 6), kind: 'scrum', set: true }, 'scrum');
-    if (feed === 'them') {
-      // their halfback puts it in, from their side of the scrum; ours stands off
-      const p = this.play!, r0 = p.ruck!, nine = p.att[p.carrier];
-      const i = p.def.findIndex(d => !d.bound && !d.sweeper && d.stun < 1e8);
-      if (i >= 0) { p.def[i].x = r0.x - 0.2; p.def[i].y = r0.y + 2.6; this.feeder = i; }
-      nine.x -= 2.5; nine.y -= 2;
-    }
+    // The put-in is played out: the halfback rolls it in and runs round behind his pack, then a wait of
+    // two seconds, then the ball comes out on our side or the match says the scrum was lost.
+    const p = this.play!;
+    p.feedScrum(feed);
+    this.feeder = p.scrumAnim?.feeder ?? -1;
   }
 
   private endScrum() {
@@ -322,6 +328,9 @@ export class Match {
     this.sfx.push('kick');
   }
 
+  // 1 for a kick from in front of the posts, rising to 1.2 for one from beyond 15 m in from the posts' line.
+  chargeBoost(y: number) { return 1 + 0.2 * clamp((Math.abs(y - MID) - 8) / 7, 0, 1); }
+
   // Menu choice for penalties and lineouts.
   choose(i: number) {
     if (this.mode === 'penalty') {
@@ -450,7 +459,12 @@ export class Match {
       }
       case 'play': case 'ruck': this.runPlay(dt * T.gameSpeed); break;
       case 'touchkick': if (this.stepLong(this.tkick!, dt)) this.endTouchKick(); break;
-      case 'scrum': this.scrumT -= dt; if (this.scrumT <= 0) this.endScrum(); break;
+      case 'scrum': {
+        const p = this.play!;
+        p.step(dt);
+        if (!p.scrumAnim || p.scrumAnim.ready) this.endScrum();
+        break;
+      }
       case 'lineout': {
         const lo = this.lo!;
         if (lo.phase === 'fly') { lo.t += dt; if (lo.t > LO_FLY + LO_TAP) this.endLineout(); }
@@ -460,7 +474,8 @@ export class Match {
         const k = this.pk!;
         if (k.phase === 'aim' && k.kind === 'conv') {
           // their man charges from the goal line while the kick is being lined up
-          const dx = k.from.x + 1 - k.cx, dy = k.from.y - k.cy, l = Math.hypot(dx, dy), sp = 8.4 * T.defSpeed * dt; // he comes hard
+          // he comes hard, and a fifth quicker again when the kick is from out on the wing (Rocky, 2026-12-01)
+          const dx = k.from.x + 1 - k.cx, dy = k.from.y - k.cy, l = Math.hypot(dx, dy), sp = 8.4 * this.chargeBoost(k.from.y) * T.defSpeed * dt;
           k.canAnim += dt * 12;
           if (l < 1.7) { k.phase = 'over'; k.result = 'charged'; k.t = 0; this.sfx.push('tackle'); }
           else { k.cx += (dx / l) * sp; k.cy += (dy / l) * sp; }
@@ -572,10 +587,25 @@ export class Match {
         break;
       case 'dropgoal':
         if (e.good) { this.score[0] += 3; this.sfx.push('good'); this.show('DROP GOAL!', '3 points', 2, () => this.kickoff(0)); }
-        else { this.sfx.push('bad'); this.show('DROP GOAL MISSED', '22 drop-out', 1.6, () => this.ourBall({ x: 48, y: MID, kind: 'open' })); }
+        else { this.sfx.push('bad'); this.show('DROP GOAL MISSED', 'Their 22 drop-out. Get under it', 1.6, () => this.dropOut()); }
         break;
       case 'dropout':
-        this.show('BALL DEAD', '22 drop-out', 1.4, () => this.ourBall({ x: e.x, y: rng.range(FW * 0.25, FW * 0.75), kind: 'open' }));
+        this.show('BALL DEAD', 'Their 22 drop-out. Get under it', 1.4, () => this.dropOut());
+        break;
+      case 'oppTackled':
+        // the counter is stopped: from here their possession goes on in the defence box
+        this.show('TACKLED', 'Their ball', 1.1, () => this.startOpp({ x: clamp(e.x, 1, 99), kind: 'turnover' }));
+        break;
+      case 'oppTry': {
+        this.score[1] += 5; this.tries[1]++; this.clock += 80;
+        const conv = rng.chance(clamp(0.68 + (this.them.kick - 75) / 120, 0.3, 0.95));
+        if (conv) this.score[1] += 2;
+        this.show(`TRY TO ${this.them.name.toUpperCase()}`, conv ? 'Converted' : 'Conversion missed', 2.2, () => this.kickoff(1));
+        break;
+      }
+      case 'oppTouch':
+        this.sfx.push('good');
+        this.show('INTO TOUCH', 'Your lineout', 1.3, () => { if (!this.clockCheck()) this.startLineout(e.x, e.y); });
         break;
     }
   }
@@ -589,6 +619,6 @@ export class Match {
     } else if (good) {
       this.score[0] += 3;
       this.show('PENALTY GOAL!', '3 points', 1.6, () => this.kickoff(0));
-    } else this.show(missed, '22 drop-out', 1.4, () => this.ourBall({ x: 48, y: MID, kind: 'open' }));
+    } else this.show(missed, 'Their 22 drop-out. Get under it', 1.4, () => this.dropOut());
   }
 }

@@ -544,7 +544,8 @@ describe('V9: on the pitch', () => {
     const q = m2.play!; q.release(1, 0, 0.5);
     let bounced = false;
     for (let f = 0; f < 600 && q.state !== 'done'; f++) { m2.update(1 / 30); if (q.ball.mode === 'bounce' || q.ball.mode === 'loose') bounced = true; if (q.ball.mode === 'held') break; }
-    expect(bounced || q.ball.mode === 'held' || q.end?.k === 'turnover').toBe(true);
+    // (caught by them, it is a counterattack: play goes on with them running it back)
+    expect(bounced || q.ball.mode === 'held' || q.end?.k === 'turnover' || q.state === 'counter' || /^opp/.test(q.end?.k ?? '')).toBe(true);
     if (q.end) expect(q.end.k).not.toBe('lineoutUs');
   });
   it('under a kick one man from each side goes for the ball and the rest stay off it', () => {

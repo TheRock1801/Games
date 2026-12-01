@@ -1,6 +1,6 @@
 {
   "appId": "nz.trytime.game",
-  "appName": "Try Time",
+  "appName": "The Rugby Simulator",
   "webDir": "dist",
   "backgroundColor": "#0f1923",
   "android": {

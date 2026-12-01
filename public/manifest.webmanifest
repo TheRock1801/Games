@@ -1,6 +1,6 @@
 {
-  "name": "Try Time",
-  "short_name": "Try Time",
+  "name": "The Rugby Simulator",
+  "short_name": "Rugby Sim",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "landscape",
