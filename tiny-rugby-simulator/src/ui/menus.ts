@@ -3,7 +3,7 @@ import type { Game, Scene } from '../engine/game';
 import { isMuted, setMuted } from '../engine/audio';
 import { APP_VERSION } from '../version';
 import { SET_PLAYS_ENABLED } from '../plays';
-import { CLUB_IDS, COMP_NAMES, IDENTITY_VERSION, NATION_IDS, TEAMS, URC_IDS, WC_POOLS, applyIdentities } from '../data/teams';
+import { COMP_NAMES, IDENTITY_VERSION, TEAMS, WC_POOLS, applyIdentities } from '../data/teams';
 import type { Career, Comp, Team } from '../career/types';
 import { MAX_CAREERS, careerCards, careerIds, compTitle, deleteCareer, loadCareer, position, saveCareer, seasonNo, type CareerCard } from '../career/saves';
 import { kitOf, matchKits } from './kits';
@@ -108,7 +108,7 @@ export function chrome(game: Game, g: Gfx, active: number): boolean {
   kitBadge(g, 6, 3, team, 9, 13);
   g.label(tc(team.name), 20, 3.5, 11, C.ink, { display: true });
   // At a World Cup the squad is fixed: no credits shown and no Open Market tab
-  const wc = inWorldCup(c), tabs = wc ? TABS.slice(0, 4) : TABS;
+  const wc = inWorldCup(c), tabs = wc ? ['Tournament', 'Squad', 'Match Centre', 'Fixtures & Results'] : TABS;
   g.label(wc ? 'WORLD CHAMPIONSHIP' : `Credits: ${c.credits}`, W - 8, 5, 8.5, C.gold, { align: 2, bold: true });
   const tw = W / tabs.length;
   g.rect(g.left, 19, g.vw, 15, C.panel);
@@ -123,7 +123,7 @@ export function chrome(game: Game, g: Gfx, active: number): boolean {
 
 export class TitleScene implements Scene {
   private t = 0; private count: number;
-  constructor(private game: Game) { this.count = careerIds(game.store).length; }
+  constructor(private game: Game) { this.count = careerCards(game.store, true).length; }
   update(dt: number) { this.t += dt; }
   draw(g: Gfx) {
     const game = this.game, t = this.t;
@@ -166,9 +166,9 @@ export class TitleScene implements Scene {
     blocky('TINY', W / 2 - 104, 7, 3, 0);
     blocky('SIMULATOR', W / 2 + 108, 62, 3, 2);
     if (this.count) {
-      if (button(game, g, W / 2 - 138, 136, 134, 30, 'CONTINUE CAREER', { primary: true, size: 11 })) { game.go(new CareersScene(game)); return; }
-      if (button(game, g, W / 2 + 4, 136, 134, 30, 'NEW CAREER', { size: 11 })) { game.go(this.count >= MAX_CAREERS ? new CareersScene(game, true) : new CompetitionScene(game)); return; }
-    } else if (button(game, g, W / 2 - 80, 136, 160, 30, 'NEW CAREER', { primary: true, size: 12 })) { game.go(new CompetitionScene(game)); return; }
+      if (button(game, g, W / 2 - 138, 136, 134, 30, 'CONTINUE', { primary: true, size: 11 })) { game.go(new CareersScene(game)); return; }
+      if (button(game, g, W / 2 + 4, 136, 134, 30, 'NEW CUP', { size: 11 })) { game.go(this.count >= MAX_CAREERS ? new CareersScene(game, true) : new TeamSelectScene(game)); return; }
+    } else if (button(game, g, W / 2 - 80, 136, 160, 30, 'NEW CUP', { primary: true, size: 12 })) { game.go(new TeamSelectScene(game)); return; }
     if (button(game, g, W - 60, 168, 54, 10, isMuted() ? 'Sound off' : 'Sound on', { size: 6 })) setMuted(!isMuted());
     if (button(game, g, W - 118, 168, 54, 10, 'About', { size: 6 })) { game.go(new AboutScene(game)); return; }
     g.label(`v${APP_VERSION}`, g.left + 6, 170, 6, C.dim); // so testers can say which build they have
@@ -191,7 +191,7 @@ export class AboutScene implements Scene {
     for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.tw(t, 8) > 272 && cur) { lines.push(cur); cur = w; } else cur = t; }
     if (cur) lines.push(cur);
     lines.forEach((l, i) => g.label(l, 24, 32 + i * 11, 8, C.ink));
-    g.label('No accounts, no adverts, no data collected. Your careers are saved on this device only.', 14, 96, 7, C.dim);
+    g.label('No accounts, no adverts, no data collected. Tournaments are saved on this device only.', 14, 96, 7, C.dim);
     g.label('Fonts: Alfa Slab One, Inter and Chakra Petch, used under the SIL Open Font License 1.1.', 14, 108, 7, C.dim);
     g.label('Sounds are made by the game itself. Teams, players, kits and trophies are original.', 14, 118, 7, C.dim);
     if (button(game, g, W / 2 - 50, 150, 100, 20, 'Back', { primary: true, size: 9 })) game.go(new TitleScene(game));
@@ -201,14 +201,14 @@ export class AboutScene implements Scene {
 // Every saved career, as a card. Tap one to carry on with it. Deleting is a separate, deliberate thing.
 export class CareersScene implements Scene {
   private cards: CareerCard[]; private del = '';
-  constructor(private game: Game, private full = false) { this.cards = careerCards(game.store); }
+  constructor(private game: Game, private full = false) { this.cards = careerCards(game.store, true); }
   update() {}
   draw(g: Gfx) {
     const game = this.game;
     g.rect(g.left, 0, g.vw, H, C.bg);
-    topBar(g, 'Your careers', this.full ? 'Six is the limit: delete one to start another' : '');
+    topBar(g, 'Your tournaments', this.full ? 'Six is the limit: delete one to start another' : '');
     if (button(game, g, W - 52, 3, 46, 13, 'Back', { size: 7 })) { game.go(new TitleScene(game)); return; }
-    if (!this.cards.length) g.label('No careers yet', W / 2, 80, 10, C.dim, { align: 1 });
+    if (!this.cards.length) g.label('No tournaments yet', W / 2, 80, 10, C.dim, { align: 1 });
     this.cards.slice(0, MAX_CAREERS).forEach((cd, i) => {
       const x = 8 + (i % 2) * 154, y = 24 + Math.floor(i / 2) * 46, r: Rect = [x, y, 150, 42], asking = this.del === cd.id;
       const hot = !asking && game.ptr.down && inRect(game.ptr, r);
@@ -216,7 +216,7 @@ export class CareersScene implements Scene {
       if (asking) {
         g.label(`Delete ${tc(cd.team)}?`, x + 75, y + 6, 9, C.ink, { align: 1, bold: true });
         g.label('It cannot be brought back', x + 75, y + 17, 6, C.dim, { align: 1 });
-        if (button(game, g, x + 8, y + 26, 62, 13, 'Delete it', { col: C.red, size: 7 })) { deleteCareer(game.store, cd.id); this.cards = careerCards(game.store); this.del = ''; this.full = false; return; }
+        if (button(game, g, x + 8, y + 26, 62, 13, 'Delete it', { col: C.red, size: 7 })) { deleteCareer(game.store, cd.id); this.cards = careerCards(game.store, true); this.del = ''; this.full = false; return; }
         if (button(game, g, x + 80, y + 26, 62, 13, 'Keep it', { primary: true, size: 7 })) this.del = '';
         return;
       }
@@ -229,7 +229,7 @@ export class CareersScene implements Scene {
       if (button(game, g, x + 112, y + 28, 34, 11, 'Delete', { size: 5.5 })) { this.del = cd.id; return; }
       if (game.tap && inRect(game.tap, r)) { game.tap = null; if (loadGame(game, cd.id)) { saveGame(game); game.go(route(game)); } }
     });
-    if (this.cards.length < MAX_CAREERS && button(game, g, W / 2 - 60, 162, 120, 15, 'NEW CAREER', { size: 8 })) game.go(new CompetitionScene(game));
+    if (this.cards.length < MAX_CAREERS && button(game, g, W / 2 - 60, 162, 120, 15, 'NEW CUP', { size: 8 })) game.go(new TeamSelectScene(game));
   }
 }
 
@@ -269,6 +269,25 @@ export class MyCareerScene implements Scene {
     const game = this.game;
     if (chrome(game, g, 0)) return;
     const c = game.career!, uid = activeTeamId(c) || c.teamId, team = c.teams[uid], comp = activeComp(c), f = userFixture(c);
+    if (c.mode === 'cup') {
+      const pool = comp.groups.findIndex(group => group.includes(uid));
+      const next = f ? c.teams[f.h === uid ? f.a : f.h].name : '';
+      g.card(8, CONTENT_Y, 198, 118, C.panel);
+      g.rect(9, CONTENT_Y, 196, 2, team.c1);
+      g.label(`${c.year}  /  POOL ${'ABCDEF'[pool]}`, 16, 47, 7, C.gold, { bold: true });
+      g.label(team.name.toUpperCase(), 16, 59, 14, C.ink, { display: true });
+      g.label(`Won ${c.record.w}     Drawn ${c.record.d}     Lost ${c.record.l}`, 16, 82, 8, C.ink);
+      g.label(`Pool position   ${ordinal(position(c)).toLowerCase()}`, 16, 97, 8, C.dim);
+      const status = comp.done ? `Champions: ${c.teams[comp.champion].name}`
+        : f ? `${f.stage ? stageName(f.stage) : 'Next match'}: ${next}` : 'Eliminated';
+      g.label(status, 16, 116, 9, C.gold, { bold: true });
+      if (button(game, g, 16, 132, 180, 18, comp.done ? 'Final result' : 'Match Centre', { primary: true, size: 9 })) game.go(new MatchCentreScene(game));
+      if (button(game, g, 212, 38, 100, 25, 'Training Ground', { size: 8 })) game.go(new TrainingScene(game, () => new MyCareerScene(game)));
+      if (button(game, g, 212, 69, 100, 25, 'Standings', { size: 8 })) game.go(new FixturesScene(game, 2));
+      if (button(game, g, 212, 100, 100, 25, isMuted() ? 'Sound off' : 'Sound on', { size: 8 })) setMuted(!isMuted());
+      if (button(game, g, 212, 131, 100, 25, 'Save and quit', { size: 8 })) { saveGame(game); game.career = null; game.go(new TitleScene(game)); }
+      return;
+    }
     const past = c.history ?? [], pos = position(c), gi = comp.groups.findIndex(gr => gr.includes(uid));
     const all = past.reduce((a, h) => ({ w: a.w + h.w, d: a.d + h.d, l: a.l + h.l }), { ...c.record });
     const titles = c.trophies.length;
@@ -308,72 +327,41 @@ export class MyCareerScene implements Scene {
   }
 }
 
-// What to play: a club career in one of two leagues, or a World Cup with a nation.
-const COMPS: { id: 'super' | 'urc' | 'world'; title: string; kind: string; lines: string[] }[] = [
-  { id: 'super', title: COMP_NAMES.super, kind: 'Club career', lines: ['11 teams from New Zealand,', 'Australia and the Pacific.', 'A season, then the top four.'] },
-  { id: 'urc', title: 'Northern Hemisphere', kind: 'Club career', lines: [COMP_NAMES.urc + ':', '16 teams from five countries.', 'A season, then the top eight.'] },
-  { id: 'world', title: 'World Championship', kind: 'Tournament', lines: ['The 2027 tournament:', '24 nations in six pools.', 'Saved apart from your career.'] },
-];
-
-export class CompetitionScene implements Scene {
-  constructor(private game: Game) {}
+export class TeamSelectScene implements Scene {
+  private sel = '';
+  constructor(private game: Game, _competition?: 'super' | 'urc' | 'world') {}
   update() {}
   draw(g: Gfx) {
     const game = this.game;
     g.rect(g.left, 0, g.vw, H, C.bg);
-    topBar(g, 'Choose a competition');
-    if (button(game, g, W - 52, 3, 46, 13, 'Back', { size: 7 })) { game.go(new TitleScene(game)); return; }
-    COMPS.forEach((cp, i) => {
-      const x = 8 + i * 103, r: Rect = [x, 28, 98, 142], hot = game.ptr.down && inRect(game.ptr, r);
-      g.card(x, 28, 98, 142, hot ? C.panel2 : C.panel); g.rect(x + 1, 28, 96, 3, i === 2 ? C.red : C.gold);
-      g.label(cp.kind, x + 49, 37, 7, C.dim, { align: 1 });
-      const words = cp.title.split(' '), half = Math.ceil(words.length / 2);
-      g.label(words.slice(0, half).join(' '), x + 49, 49, 12, C.ink, { align: 1, display: true });
-      g.label(words.slice(half).join(' '), x + 49, 63, 12, C.ink, { align: 1, display: true });
-      // a row of the kits in it
-      const ids = cp.id === 'super' ? CLUB_IDS : cp.id === 'urc' ? URC_IDS : NATION_IDS;
-      if (cp.id === 'world') drawTrophy(g, x + 49, 98, 1.6);
-      else ids.slice(0, 8).forEach((id, n) => { const t = TEAMS.find(q => q.id === id)!; kitBadge(g, x + 9 + n * 10.2, 84, t, 8, 11); });
-      cp.lines.forEach((l, n) => g.label(l, x + 49, 104 + n * 10, 7, C.dim, { align: 1 }));
-      g.card(x + 14, 142, 70, 18, i === 0 ? C.gold : C.panel2); g.label('Choose', x + 49, 146, 9, i === 0 ? C.dark : C.ink, { align: 1, bold: true });
-      if (game.tap && inRect(game.tap, r)) { game.tap = null; game.go(new TeamSelectScene(game, cp.id)); }
-    });
-  }
-}
-
-export class TeamSelectScene implements Scene {
-  private sel = '';
-  constructor(private game: Game, private comp: 'super' | 'urc' | 'world' = 'super') {}
-  update() {}
-  draw(g: Gfx) {
-    const game = this.game, comp = this.comp;
-    g.rect(g.left, 0, g.vw, H, C.bg);
-    topBar(g, comp === 'world' ? 'Pick your nation' : 'Pick your club', comp === 'world' ? '' : COMP_NAMES[comp]);
-    const ids = comp === 'super' ? CLUB_IDS : comp === 'urc' ? URC_IDS : WC_POOLS.flat();
+    topBar(g, 'Pick your nation', 'World Championship');
+    const ids = WC_POOLS.flat();
     const list = ids.map(id => TEAMS.find(t => t.id === id)!);
-    const cols = comp === 'super' ? 2 : comp === 'urc' ? 2 : 3, rows = Math.ceil(list.length / cols);
+    const cols = 3, rows = Math.ceil(list.length / cols);
     const cw = Math.floor(304 / cols), rh = Math.min(20, Math.floor(126 / rows));
     list.forEach((t, i) => {
       // nations are listed pool by pool, down the columns
-      const col = comp === 'world' ? Math.floor(i / rows) : i % cols, row = comp === 'world' ? i % rows : Math.floor(i / cols);
+      const col = Math.floor(i / rows), row = i % rows;
       const x = 8 + col * cw, y = 24 + row * rh, on = this.sel === t.id, r: Rect = [x, y, cw - 4, rh - 2];
       g.card(x, y, cw - 4, rh - 2, on ? C.panel2 : C.panel); if (on) g.rect(x + 1, y, cw - 6, 1.5, C.gold);
       kitBadge(g, x + 3, y + 2, t, 7, rh - 6);
       const size = Math.min(8, rh - 6);
       g.label(tc(t.name), x + 14, y + (rh - 2 - size) / 2 - 1, size, C.ink, { bold: on });
-      if (comp === 'world') g.label('ABCDEF'[Math.floor(i / 4)], x + cw - 8, y + (rh - 2 - 6.5) / 2 - 1, 6.5, C.dim, { align: 2 });
-      else pips(g, x + cw - 8, y + (rh - 7) / 2, stars(t.base), true);
+      g.label('ABCDEF'[Math.floor(i / 4)], x + cw - 8, y + (rh - 2 - 6.5) / 2 - 1, 6.5, C.dim, { align: 2 });
       if (game.tap && inRect(game.tap, r)) this.sel = t.id;
     });
-    g.label(comp === 'world' ? 'The letter is the pool. Top two of each pool and the four best thirds go through' : 'More pips means a stronger squad. There is a World Championship every fourth year', 8, 156, 6.5, C.dim);
-    if (button(game, g, 8, 164, 50, 13, 'Back', { size: 7 })) { game.go(new CompetitionScene(game)); return; }
-    if (button(game, g, 222, 152, 90, 24, this.sel ? 'Start' : comp === 'world' ? 'Pick a nation' : 'Pick a club', { off: !this.sel, primary: true, size: this.sel ? 11 : 8 })) {
-      game.career = newCareer((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, this.sel, comp === 'world' ? 'cup' : 'career');
+    g.label('Top two in each pool and four best third-placed teams advance', 8, 151, 6.5, C.dim);
+    if (button(game, g, 8, 161, 50, 16, 'Back', { size: 7 })) { game.go(new TitleScene(game)); return; }
+    if (button(game, g, 222, 152, 90, 24, this.sel ? 'Start' : 'Pick a nation', { off: !this.sel, primary: true, size: this.sel ? 11 : 8 })) {
+      game.career = newCareer((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, this.sel, 'cup');
       saveGame(game);
       game.go(route(game));
     }
   }
 }
+
+// Keep the existing developer shortcut pointing to the nation picker.
+export class CompetitionScene extends TeamSelectScene {}
 
 // The next game, and the one big button that plays it.
 export class MatchCentreScene implements Scene {
@@ -431,8 +419,7 @@ export class MatchCentreScene implements Scene {
       g.label(msg, W / 2, CONTENT_Y + (champ ? 54 : 36), 9, C.ink, { align: 1 });
       g.label(record, W / 2, CONTENT_Y + 78, 7, C.dim, { align: 1 });
       if (c.mode === 'cup' && comp.done) {
-        // the tournament is over: its save is cleared and it is back to the title
-        if (button(game, g, 8, 136, 304, 36, 'Finish tournament', { primary: true, size: 13 })) { if (c.id) deleteCareer(game.store, c.id); game.career = null; game.go(new TitleScene(game)); return; }
+        if (button(game, g, 8, 136, 304, 36, 'Save and quit', { primary: true, size: 13 })) { saveGame(game); game.career = null; game.go(new TitleScene(game)); return; }
       } else if (button(game, g, 8, 136, 304, 36, 'Continue', { primary: true, size: 13 })) { proceed(c); saveGame(game); game.go(c.stage === 'season' || c.stage === 'worldcup' ? new MatchCentreScene(game) : route(game)); return; }
     }
   }
@@ -516,7 +503,7 @@ export class FixturesScene implements Scene {
     const y0 = CONTENT_Y + 17;
     if (this.view === 2) { this.table.body(g, y0); return; }
     const mine = comp.rounds.map((round, ri) => ({ f: round.find(x => x.h === uid || x.a === uid), ri })).filter(o => o.f && (this.view === 1) === o.f.played);
-    if (!mine.length) g.label(this.view === 1 ? 'No results yet' : comp.done ? 'The season is over' : 'No more fixtures drawn yet', 8, y0 + 6, 8, C.dim);
+    if (!mine.length) g.label(this.view === 1 ? 'No results yet' : comp.done ? 'No fixtures remaining' : 'No more fixtures drawn yet', 8, y0 + 6, 8, C.dim);
     const rh = Math.min(12, (H - y0 - 4) / Math.max(1, mine.length));
     mine.forEach((o, n) => {
       const f = o.f!, y = y0 + 2 + n * rh, home = f.h === uid, opp = c.teams[home ? f.a : f.h];

@@ -4,6 +4,10 @@ Prepared overnight on 2026-12-02 while Rocky slept. Everything that could be don
 steps that need him (accounts, installing Android Studio, the upload key, the uploads themselves) are
 listed in order below. Decisions taken on his behalf are at the end, for review.
 
+## International release
+
+The eight screenshots show international play. Only standalone World Championship saves appear in this release.
+
 ## Where things are
 | What | Where |
 |---|---|
@@ -39,16 +43,16 @@ listed in order below. Decisions taken on his behalf are at the end, for review.
 ## Store listing text
 **App name** (30 max): Tiny Rugby Simulator
 
-**Short description** (80 max): Retro pixel rugby: run, pass and kick your club to glory with two thumbs.
+**Short description** (80 max): Retro pixel rugby: run, pass and kick your nation to glory with two thumbs.
 
 **Full description:**
 > Tiny Rugby Simulator is pocket-sized rugby with real tactics.
 >
 > Left thumb runs. Right thumb passes and kicks: pull back and let go, and the ball goes exactly where the dotted line shows. Throw a long pass over the top to your winger, chip over the defence and chase it, drive your forwards over from five metres out, or slot the conversion off the post.
 >
-> • Take charge of a club and play a full season and finals, or lead a nation through the 24-team World Championship
+> • Choose from 24 nations and lead your team through the World Championship
 > • Every match played on the pitch: rucks, scrums, lineouts, mauls, kick-offs and counter-attacks
-> • Sign players on the open market, train your squad and build up your club's facilities
+> • Practise in the Training Ground, then battle through the pool stage and four knockout rounds
 > • Wind, tired legs and goal-line defence to deal with
 > • Plays offline. No adverts, no accounts, no data collected
 >
@@ -56,7 +60,7 @@ listed in order below. Decisions taken on his behalf are at the end, for review.
 >
 > Tiny Rugby Simulator is an independently developed rugby game featuring fictional teams and players. It is not affiliated with or endorsed by any professional rugby organisation.
 
-**Category:** Game > Sports. **Tags:** rugby, sports, retro, pixel, career. **Price:** free.
+**Category:** Game > Sports. **Tags:** rugby, sports, retro, pixel, international. **Price:** free.
 
 ## Data safety form answers
 - Does the app collect or share any of the required user data types? **No.**

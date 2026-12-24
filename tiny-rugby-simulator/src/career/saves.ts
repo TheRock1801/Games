@@ -5,7 +5,7 @@ import type { Store } from '../engine/game';
 import type { Career } from './types';
 import { CUP_KEY, SAVE_KEY, START_YEAR, activeComp, activeTeamId } from './career';
 import { standings } from './competition';
-import { COMP_NAMES } from '../data/teams';
+import { COMP_NAMES, TEAMS } from '../data/teams';
 
 export const INDEX_KEY = 'trytime.careers.v2';
 export const MAX_CAREERS = 6;
@@ -62,15 +62,16 @@ export function position(c: Career): number {
 export interface CareerCard { id: string; team: string; c1: string; c2: string; comp: string; line: string; record: string }
 
 // What the list of careers shows for each one.
-export function careerCards(store: Store): CareerCard[] {
+export function careerCards(store: Store, cupsOnly = false): CareerCard[] {
   const out: CareerCard[] = [];
   for (const id of careerIds(store)) {
     const c = loadCareer(store, id);
-    if (!c) continue;
-    const t = c.teams[c.teamId];
+    if (!c || (cupsOnly && c.mode !== 'cup')) continue;
+    const t = TEAMS.find(team => team.id === c.teamId) ?? c.teams[c.teamId];
     out.push({
       id, team: t.name, c1: t.c1, c2: t.c2, comp: compTitle(c),
-      line: c.mode === 'cup' ? `${c.year} World Championship` : `Season ${seasonNo(c)}`,
+      line: cupsOnly ? (c.comps.world?.done ? 'Complete' : `Round ${(c.comps.world?.r ?? 0) + 1}`)
+        : c.mode === 'cup' ? `${c.year} World Championship` : `Season ${seasonNo(c)}`,
       record: `Won ${c.record.w}  Drew ${c.record.d}  Lost ${c.record.l}`,
     });
   }

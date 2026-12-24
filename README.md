@@ -4,8 +4,7 @@ Personal game development projects.
 
 ## Tiny Rugby Simulator (TRS)
 
-A mobile-first rugby union career game: club seasons and finals, a 24-nation international cup, set plays,
-the open market. Source code is in [`tiny-rugby-simulator/`](tiny-rugby-simulator/). Android app ID
+A mobile rugby union game. Pick one of 24 nations and play the World Championship. Source code is in [`tiny-rugby-simulator/`](tiny-rugby-simulator/). Android app ID
 `tinyrugbysimulator.game`.
 
 ## Tiny League Simulator (TLS)

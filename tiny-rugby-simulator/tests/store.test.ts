@@ -13,7 +13,7 @@ import { DEFAULT_TUNING, applyTuning } from '../src/config';
 
 const SHOTS: [string, string][] = [
   ['title', '1-title'], ['ready', '2-match'], ['goalaim', '3-conversion'], ['scrumroll', '4-scrum'],
-  ['oppsim', '5-defence'], ['squad', '6-squad'], ['table', '7-standings'], ['compete', '8-competitions'],
+  ['oppsim', '5-defence'], ['squad', '6-squad'], ['table', '7-standings'], ['nations', '8-competitions'],
 ];
 
 it.skipIf(!process.env.STORE)('store listing images', () => {
@@ -32,7 +32,7 @@ it.skipIf(!process.env.STORE)('store listing images', () => {
     g.resize(1920, 1080);
     const game = new Game(g, store);
     game.go(new TitleScene(game));
-    if (name !== 'title') demo(game, name);
+    if (name !== 'title') demo(game, name, true);
     for (let i = 0; i < (name === 'title' ? 40 : 1); i++) game.frame(1 / 30);
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 1920, 1080);
     game.frame(1 / 30);

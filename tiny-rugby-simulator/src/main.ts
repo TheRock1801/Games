@@ -116,7 +116,7 @@ if (Capacitor.isNativePlatform()) {
       const s = game.scene;
       if (s instanceof TitleScene) { void App.exitApp(); return; }
       if (s instanceof MatchScene) return;
-      if (!game.career || s instanceof MyCareerScene) { if (game.career) saveGame(game); game.go(new TitleScene(game)); return; }
+      if (!game.career || s instanceof MyCareerScene) { if (game.career) saveGame(game); game.career = null; game.go(new TitleScene(game)); return; }
       game.go(route(game));
     });
   });
