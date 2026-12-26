@@ -6,7 +6,7 @@ listed in order below. Decisions taken on his behalf are at the end, for review.
 
 ## International release
 
-The eight screenshots show international play. Only standalone World Championship saves appear in this release.
+The eight screenshots show international play. Only standalone World Championship saves appear in this release. Version 1.0 uses Android API 36. Developer account RockyPlayDev was verified on 2 December 2026; confirm the existing Play Console app and upload-key status before creating or signing a release.
 
 ## Where things are
 | What | Where |
@@ -21,7 +21,7 @@ The eight screenshots show international play. Only standalone World Championshi
 | Listing text, data safety, content rating answers | below |
 
 ## What Rocky needs to do, in order
-1. **Google Play developer account** (play.google.com/console, one-off US$25, ID check takes a few days). Choose a personal account. Its public "developer name" and contact email appear on the store page.
+1. **Google Play developer account**: RockyPlayDev already exists and was identity-verified. Sign in to the existing account and verify whether the app already has an upload key or bundle.
 2. **Install Android Studio** on a computer allowed to download it (developer.android.com/studio). On the Harrows PC the network inspects secure traffic, so Java and Gradle downloads fail certificate checks; that is for IT or a home computer, and was deliberately not worked around overnight.
 3. **Make the upload key**, once, and keep it safe for ever (a lost key means asking Google to reset it). In Android Studio: Build > Generate Signed App Bundle > Create new. Or with the JDK that comes with it:
    `keytool -genkeypair -v -keystore tiny-rugby-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`
@@ -35,7 +35,7 @@ The eight screenshots show international play. Only standalone World Championshi
    Back up the .jks file and the passwords somewhere other than this PC (a password manager).
 4. **Put the privacy policy online.** Easiest: in the GitHub repo TheRock1801/Games, Settings > Pages > "Deploy from a branch", branch main, folder / (root). The policy is then at
    `https://therock1801.github.io/Games/tiny-rugby-simulator/store/privacy-policy.html`
-   (Note: the repo is private; GitHub Pages on a private repo needs a paid GitHub plan. If that is a problem, any free static host works, or paste the policy into a Google Doc set to "anyone with the link".)
+   (The repository is public, but this URL returned 404 on 27 December. Enable and verify an authorized static HTML host before supplying the policy address to Google Play; the source HTML is bundled in this release pack.)
 5. **Build the release:** `npm run android` (builds the game and copies it in), then in Android Studio open the `android` folder (`npm run android:open`) and Build > Generate Signed App Bundle > release. The .aab file is what gets uploaded. Try it on a phone first: Run with the phone plugged in (USB debugging on).
 6. **In Play Console:** create the app (name "Tiny Rugby Simulator", game, free), fill in the store listing from below, upload the images, do the content rating and data safety forms with the answers below, set the privacy policy address, target audience 13+.
 7. **Closed testing first (required for new personal accounts):** at least 12 testers opted in for 14 days in a row before Google allows a production release. Upload the .aab to a closed testing track and invite 12+ people by email (friends, family, the office). After the 14 days, apply for production access.
@@ -52,21 +52,21 @@ The eight screenshots show international play. Only standalone World Championshi
 >
 > • Choose from 24 nations and lead your team through the World Championship
 > • Every match played on the pitch: rucks, scrums, lineouts, mauls, kick-offs and counter-attacks
-> • Practise in the Training Ground, then battle through the pool stage and four knockout rounds
+> • Battle through the pool stage, round of 16, quarter-finals, semi-finals and final
 > • Wind, tired legs and goal-line defence to deal with
 > • Plays offline. No adverts, no accounts, no data collected
 >
 > Built for phones in landscape with two thumbs.
 >
-> Tiny Rugby Simulator is an independently developed rugby game featuring fictional teams and players. It is not affiliated with or endorsed by any professional rugby organisation.
+> Tiny Rugby Simulator is an independently developed rugby game using country names and fictional players. It is not affiliated with or endorsed by any professional rugby organisation.
 
 **Category:** Game > Sports. **Tags:** rugby, sports, retro, pixel, international. **Price:** free.
 
 ## Data safety form answers
 - Does the app collect or share any of the required user data types? **No.**
-- (Saved games stay on the device in the app's own storage; nothing is sent anywhere. No ads SDK, no analytics, no crash reporting, no network use.)
+- (Tournament saves and game settings stay in local app storage; Android app backup and device-transfer are opted out, and the app sends nothing to an external service. No ads SDK, analytics, or crash reporting. Capacitor's standard INTERNET permission remains for the bundled local web view.)
 - Is all user data encrypted in transit? Not applicable (no data leaves the device).
-- Do you provide a way to request data deletion? Not applicable; uninstalling deletes everything.
+- Do you provide a way to request data deletion? Not applicable; uninstalling or clearing app storage deletes the locally saved game data.
 
 ## Content rating (IARC questionnaire) answers
 Category: Game. Violence: **no** (rugby tackles are sport, not violence; answer "no" to fantasy/realistic violence questions, or "sports contact only" where asked). Sexual content, language, drugs, gambling: **no**. User interaction / chat, sharing location, personal info: **no**. Digital purchases: **no**. Expected result: Everyone / PEGI 3.
@@ -82,4 +82,4 @@ See `COMPLIANCE.md` for the audit and what is left to check. In short: every clu
 - **Pause button** at the top-left of the scoreboard in every match: Resume and a sound switch.
 - **Android back button:** never leaves a match by accident; in menus it goes back to the career's home screen, then the title; at the title it closes the app. **Switching away pauses the game** and silences it.
 - **Release signing** reads `android/keystore.properties` if it exists; without it the release build is unsigned. Package ID and signing setup unchanged.
-- **Not done:** compiling the app (needs Android Studio, see step 2); hosting the privacy policy (step 4); the developer account, upload key and uploads (only Rocky can).
+- **Current launch gates:** signed Android App Bundle, real handset playtest, verified public privacy-policy URL and Play Console listings/testing. Use the existing verified developer account and do not replace an existing upload key.

@@ -124,7 +124,8 @@ if (Capacitor.isNativePlatform()) {
 
 let last = performance.now();
 function loop(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  // The first RAF timestamp can predate performance.now() in the current refresh cycle.
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   if (paused) { requestAnimationFrame(loop); return; }
   ctx.fillStyle = '#000';

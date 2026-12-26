@@ -177,7 +177,7 @@ export class TitleScene implements Scene {
 
 // About the game: the independence disclaimer Google Play needs (word for word from Rocky's release brief,
 // 2026-12-02), the version, and the open-source fonts' licences.
-export const DISCLAIMER = 'Tiny Rugby Simulator is an independently developed rugby game featuring fictional teams and players. It is not affiliated with or endorsed by any professional rugby organisation.';
+export const DISCLAIMER = 'Tiny Rugby Simulator is an independently developed rugby game using country names and fictional players. It is not affiliated with or endorsed by any professional rugby organisation.';
 export class AboutScene implements Scene {
   constructor(private game: Game) {}
   update() {}
@@ -282,9 +282,9 @@ export class MyCareerScene implements Scene {
         : f ? `${f.stage ? stageName(f.stage) : 'Next match'}: ${next}` : 'Eliminated';
       g.label(status, 16, 116, 9, C.gold, { bold: true });
       if (button(game, g, 16, 132, 180, 18, comp.done ? 'Final result' : 'Match Centre', { primary: true, size: 9 })) game.go(new MatchCentreScene(game));
-      if (button(game, g, 212, 38, 100, 25, 'Training Ground', { size: 8 })) game.go(new TrainingScene(game, () => new MyCareerScene(game)));
-      if (button(game, g, 212, 69, 100, 25, 'Standings', { size: 8 })) game.go(new FixturesScene(game, 2));
-      if (button(game, g, 212, 100, 100, 25, isMuted() ? 'Sound off' : 'Sound on', { size: 8 })) setMuted(!isMuted());
+      if (SET_PLAYS_ENABLED && button(game, g, 212, 38, 100, 25, 'Training Ground', { size: 8 })) game.go(new TrainingScene(game, () => new MyCareerScene(game)));
+      if (button(game, g, 212, SET_PLAYS_ENABLED ? 69 : 38, 100, SET_PLAYS_ENABLED ? 25 : 34, 'Standings', { size: 8 })) game.go(new FixturesScene(game, 2));
+      if (button(game, g, 212, SET_PLAYS_ENABLED ? 100 : 84, 100, SET_PLAYS_ENABLED ? 25 : 34, isMuted() ? 'Sound off' : 'Sound on', { size: 8 })) setMuted(!isMuted());
       if (button(game, g, 212, 131, 100, 25, 'Save and quit', { size: 8 })) { saveGame(game); game.career = null; game.go(new TitleScene(game)); }
       return;
     }

@@ -1,10 +1,11 @@
 import { it, expect } from 'vitest';
 import { Game, type Store } from '../src/engine/game';
-import type { Gfx } from '../src/engine/gfx';
+import { Gfx } from '../src/engine/gfx';
 import { newCareer, activeComp } from '../src/career/career';
 import { saveCareer, careerCards, loadCareer } from '../src/career/saves';
 import { TitleScene, TeamSelectScene, MyCareerScene, MatchCentreScene } from '../src/ui/menus';
 import { WC_POOLS } from '../src/data/teams';
+import { drawPlayer } from '../src/ui/ui';
 
 it('plays all 24 nations through the mobile menus with six legacy saves present', () => {
   const data = new Map<string, string>();
@@ -33,6 +34,7 @@ it('plays all 24 nations through the mobile menus with six legacy saves present'
     expect(game.career?.mode).toBe('cup');
     expect(labels).not.toContain('Facilities');
     expect(labels).not.toContain('Open Market');
+    expect(labels).not.toContain('Training Ground');
     tap(250, 145);
     tap(80, 150);
     tap(50, 40);
@@ -54,4 +56,13 @@ it('plays all 24 nations through the mobile menus with six legacy saves present'
     tap(280, 10);
   });
   for (const club of clubs) expect(loadCareer(store, club.id)?.teamId).toBe('AKL');
+});
+
+it('renders the animated title when the first browser RAF has a slightly earlier timestamp', () => {
+  const store: Store = { get: () => null, set: () => {}, del: () => {} };
+  const gfx = new Gfx({ fillStyle: '', globalAlpha: 1, fillRect: () => {} });
+  const game = new Game(gfx, store);
+  game.go(new TitleScene(game));
+  expect(() => game.frame(-0.001)).not.toThrow();
+  expect(() => drawPlayer(gfx, 30, 50, { c1: '#111111', c2: '#eeeeee' }, 0, 'run', NaN)).not.toThrow();
 });

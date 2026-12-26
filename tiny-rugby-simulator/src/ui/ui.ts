@@ -139,7 +139,9 @@ export interface Kit { c1: string; c2: string; pat?: number }
 
 // Draws a player with his feet at (fx, fy). face 1 looks right, -1 looks left. k scales the sprite.
 export function drawPlayer(g: Gfx, fx: number, fy: number, kit: Kit, skin: number, pose: SpritePose = 'stand', anim = 0, face = 1, k = 1) {
-  const frame = Math.floor(anim * 1.2) % 6;
+  // Keep a valid animation frame even when a caller supplies a negative phase or stale timestamp.
+  const phase = Number.isFinite(anim) ? Math.floor(anim * 1.2) : 0;
+  const frame = ((phase % RUN.length) + RUN.length) % RUN.length;
   const sp = pose === 'run' ? RUN[frame] : SPR[pose];
   const flat = pose === 'dive' || pose === 'lie' || pose === 'slide';
   const bob = pose === 'run' ? RUN_BOB[frame] : 0;
