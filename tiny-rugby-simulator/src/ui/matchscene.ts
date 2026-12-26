@@ -782,7 +782,7 @@ export class MatchScene implements Scene {
       else if (p.scrumAnim && p.scrumAnim.feed === 'them' && p.scrumAnim.feeder === i && p.scrumAnim.t > AttackPlay.SCRUM_ROLL[0] - 0.15 && p.scrumAnim.t < AttackPlay.SCRUM_ROLL[1]) pose = 'pass';
       else if (!moving || d.stun > 0) pose = 'stand';
       else if (st !== 'live') pose = this.still(d) ? 'stand' : 'run';
-      else if (d.st === 'cover') face = 1;
+      if (pose === 'run' && d.st === 'cover') face = 1;
       list.push({ y: d.y, f: () => {
         if (marker) { g.rect(px - 6 * k, py + 2, 12 * k, 2, C.red); g.rect(px - 1, py - 21 * k, 3, 3, C.red); }
         drawPlayer(g, px, py, th, d.skin, pose, d.anim, face, k);

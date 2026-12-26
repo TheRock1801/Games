@@ -23,6 +23,7 @@ export interface Def extends Tackler {
   anim: number; fooled: number; bound: boolean; bx: number; by: number;
   gas: number;              // what he has left for sprinting, 1 full to 0 empty
   wing?: boolean;           // on the end of their line: the quick men who come across to cover a break
+  resetV?: number;          // momentum while giving ground, carried through a quick recycle
   off: boolean;             // on the wrong side of the last ruck: must get back before he can play the ball
   v: number; react: number; // chasing a kick: his speed as he gets going, and the moment it takes him to turn
 }
@@ -67,7 +68,12 @@ const KICKS: Record<KickKind, { arc: number; hang: number; per: number; keep: nu
 export interface Tackle { t: number; dur: number; kind: 'front' | 'side' | 'behind'; who: number; by: number; dir: number; drive?: number }
 
 // Running speed in metres per second. Lower both numbers to slow the whole game down.
-// The slope is what separates a winger from a prop: at 94 a man is about 40% quicker than at 60.
+// Start and top-speed factors by position, on top of each player's own rating.
+// The halfback bursts from the base. The outside backs pull away over distance.
+const PACE: Record<string, readonly [acceleration: number, speed: number]> = {
+  PR: [0.8, 0.86], HK: [0.86, 0.90], LK: [0.88, 0.91], N8: [0.94, 0.95], FL: [0.965, 0.97],
+  HB: [1.14, 1.035], FH: [1.075, 1.025], CE: [1.115, 1.075], FB: [1.155, 1.11], WG: [1.225, 1.145],
+};
 const mps = (s: number) => (1.1 + s * 0.048) * T.runSpeed;
 // How far back the defensive line starts, by restart type.
 const GAP = { ruck: 10, scrum: 11, lineout: 13, tap: 11, open: 26 };
@@ -236,7 +242,7 @@ export class AttackPlay {
       if (!m) return;
       d.bound = true; d.bx = d.x = m.bx + (setPiece === 'scrum' ? 1.7 : 1.8); d.by = d.y = m.by;
     });
-    const spots = setPiece ? this.restSpots(this.ruck!, this.rest!.line, 0) : this.restSpots({ x: c.x, y: c.y }, GAP[cfg.kind], cfg.kind === 'ruck' || cfg.kind === 'tap' ? GUARD + 1.4 : 0);
+    const spots = setPiece ? this.restSpots(this.ruck!, this.rest!.line, 0) : this.restSpots({ x: c.x, y: c.y }, GAP[cfg.kind], cfg.kind === 'ruck' ? GUARD + 1.4 : 0);
     this.def.forEach((d, i) => {
       const s = spots.get(i);
       if (!s) return;
@@ -260,22 +266,27 @@ export class AttackPlay {
     }
     if (cfg.quick) for (let q = 0; q < 2; q++) { const d = this.def[rng.int(0, Math.min(5, n - 1))]; if (d.stun < 1e8) { d.stun = 1; d.x += 2; } }
     {
-      const line = this.def.filter(d => !d.sweeper && d.stun < 1e8).sort((p, q) => p.y - q.y), quick = Math.max(...this.def.map(d => d.spd)) + 3;
-      for (const d of [line[0], line[line.length - 1]]) if (d) { d.spd = Math.max(d.spd, quick); d.wing = true; }
+      const line = this.def.filter(d => !d.sweeper && d.stun < 1e8).sort((p, q) => p.y - q.y);
+      for (const d of [line[0], line[line.length - 1]]) if (d) d.wing = true;
     }
     { const h = this.att[this.carrier]; this.ball.x = h.x; this.ball.y = h.y; }
   }
 
   // Acceleration comes from pace: a winger is at full speed sooner than a prop.
-  private acc(p: { spd: number }) { return (4.6 + (p.spd - 60) * 0.085) * T.runSpeed; }
+  private acc(p: { spd: number; pos?: string }) {
+    return (4.6 + (p.spd - 60) * 0.085) * T.runSpeed * (PACE[p.pos ?? '']?.[0] ?? 1);
+  }
   // Pace: the speed attribute, less what the match has taken out of him (stamina), less what this sprint has.
-  private spd(p: { spd: number; sta: number; gas?: number }) { return mps(p.spd) * (1 - this.fat * (100 - p.sta) * 0.0045 * T.staminaUse) * (0.8 + 0.2 * (p.gas ?? 1)); }
+  private spd(p: { spd: number; sta: number; gas?: number; pos?: string }) {
+    return mps(p.spd) * (PACE[p.pos ?? '']?.[1] ?? 1) *
+      (1 - this.fat * (100 - p.sta) * 0.0045 * T.staminaUse) * (0.8 + 0.2 * (p.gas ?? 1));
+  }
   // A flat-out sprint empties the tank in about seven seconds for a man with poor stamina and fourteen for a
   // good one; easing off fills it again, slowly. So a long chase is won by the fitter man, and it shows.
   private burn(p: { sta: number; gas: number }, hard: boolean, dt: number) {
     p.gas = clamp(p.gas + (hard ? -(0.05 + (100 - p.sta) * 0.0018) * T.staminaUse : 0.045) * dt, 0, 1);
   }
-  private dspd(d: Def) { return this.spd(d) * T.defSpeed * (d.wing ? T.wingSpeed : 1) * (1 - 0.1 * this.ease); }
+  private dspd(d: Def) { return this.spd(d) * T.defSpeed * (d.wing && this.state !== 'counter' ? T.wingSpeed : 1) * (1 - 0.1 * this.ease); }
 
   // A run with the ball tires a man: after about T.tireAfter metres (more for good stamina, less for poor)
   // he loses pace, up to T.tireLoss of it over the next 22 m. So one man rarely runs the length of the field;
@@ -289,7 +300,35 @@ export class AttackPlay {
   // On their own line it is sharper again: the last few metres are the hardest on the pitch.
   private tkl(x: number) { return T.tackleSuccess * (x > 78 ? T.tryDifficulty : 1) * (x > 92 ? T.goalLineD : 1) * (1 - 0.3 * this.ease); }
   private free(m: Man) { return m.down <= 0 && m.job === 0; }
-  private up(d: Def) { return d.stun <= 0 && d.st !== 'miss' && !d.bound; }
+  private up(d: Def) { return d.stun <= 0 && d.st !== 'miss' && !d.bound && !d.off; }
+
+  // The bound defender stands 0.95 m behind the mark. Allow another 0.55 m to the back foot.
+  // Scrum backs wait another five metres. At a lineout measure from the throw, not the halfback.
+  private offsideLine() {
+    if (this.setKind === 'lineout') return Math.min(FL, this.geo.x + 10);
+    return Math.min(FL, (this.ruck?.x ?? 0) + (this.setKind === 'scrum' ? 6.5 : 1.5));
+  }
+
+  private scrumFeeder?: Def;
+  private needsRetreat(d: Def, line: number) {
+    return d.stun < 1e8 && !d.bound && d !== this.scrumFeeder && d.x < line;
+  }
+
+  // First get back goal-side, then fan out. Keep the same run going if the ball comes out early.
+  // This burst only moves toward the defender's own goal and never increases closing speed.
+  private retreat(d: Def, line: number, dt: number) {
+    const top = this.dspd(d) * T.ruckSpeed;
+    d.st = 'cover';
+    d.resetV = Math.min(top * T.ruckReset * 1.12, (d.resetV || top * 0.45) + this.acc(d) * 1.9 * dt);
+    this.moveTo(d, line + 0.2, d.y, d.resetV, dt);
+    d.off = d.x < line;
+    if (!d.off) d.resetV = 0;
+  }
+
+  private putOnside() {
+    for (const d of this.def) { d.off = false; d.resetV = 0; }
+  }
+
   private slot(i: number) { return this.ord.indexOf(i); }
 
   // Where a supporting player wants to be: in his channel, a step deeper for every channel away from the ball.
@@ -331,8 +370,25 @@ export class AttackPlay {
       const g = liners.map(o => ({ i: o.i, y: out.get(o.i)!.y })).sort((p, q) => Math.abs(p.y - at.y) - Math.abs(q.y - at.y)).slice(0, 2).sort((p, q) => p.y - q.y);
       g.forEach((o, q) => out.set(o.i, { x: Math.min(at.x + guard, FL - 0.3), y: clamp(at.y + (q ? 2 : -2), 1, FW - 1) }));
     }
-    // the first five a little to the open side, the fullback in the middle and much deeper
-    this.def.forEach((d, i) => { if (d.sweeper && d.stun < 1e8) out.set(i, { x: Math.min(lx + d.deep, FL - 1), y: d.deep >= 12 ? at.y * 0.3 + MID * 0.7 : clamp(at.y * 0.5 + MID / 2 + (at.y < MID ? 6 : -6), 4, FW - 4) }); });
+    const minX = this.ruck ? this.offsideLine() : this.cfg.kind === 'tap' ? Math.min(FL, at.x + 10) : -IG;
+    for (const spot of out.values()) spot.x = Math.max(minX, spot.x);
+    // When the try line squeezes the two deep men into the line, find a free gap.
+    // Otherwise they keep running back to a spot that spread() pushes them out of.
+    this.def.forEach((d, i) => {
+      if (!d.sweeper || d.stun >= 1e8) return;
+      const x = Math.max(minX, Math.min(lx + d.deep, FL - 1));
+      const y = d.deep >= 12 ? at.y * 0.3 + MID * 0.7 : clamp(at.y * 0.5 + MID / 2 + (at.y < MID ? 6 : -6), 4, FW - 4);
+      if (x >= FL - 1) {
+        const occupied = [...out.values()].filter(s => Math.abs(s.x - x) < 1.8);
+        for (let k = 0; k < FW * 4; k++) {
+          const gap = y + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5;
+          if (gap >= 1 && gap <= FW - 1 && occupied.every(s => Math.hypot(s.x - x, s.y - gap) >= 1.8)) {
+            out.set(i, { x, y: gap }); return;
+          }
+        }
+      }
+      out.set(i, { x, y });
+    });
     return out;
   }
 
@@ -446,6 +502,7 @@ export class AttackPlay {
   startMaul(zone: number) {
     if (this.state !== 'set' || this.setKind !== 'lineout') return;
     const j = this.att[this.jumpers[zone] ?? this.jumpers[0]] ?? this.att[this.carrier];
+    this.setKind = null; this.rest = null;
     this.ruck = { x: j.x + 0.6, y: j.y }; this.maulT = 0; this.state = 'maul';
     this.ball.mode = 'ground'; this.ball.x = j.x; this.ball.y = j.y; this.ball.z = 0;
     this.flash = 'MAUL!'; this.flashT = 0.9;
@@ -534,7 +591,11 @@ export class AttackPlay {
     this.state = 'live'; this.atRuck = false; this.kk = 'high'; this.kicked = false; this.kickEnd = null; this.kickX = fx; this.passer = -1;
     const dist = Math.hypot(to.x - fx, to.y - fy);
     Object.assign(b, { mode: 'kick', x: fx, y: fy, z: 0, fx, fy, tx: to.x, ty: to.y, t: 0, dist, dur: 3.3, high: 12, target: -1, cut: 1 });
-    for (const d of this.def) { d.react = rng.range(0, 0.25); d.v = this.dspd(d) * 0.8; } // their chasers are already coming
+    // Line up on the kicking side at the restart, including a long 22 m drop-out.
+    for (const d of this.def) {
+      d.x = Math.max(fx, d.x);
+      d.react = rng.range(0, 0.25); d.v = this.dspd(d) * 0.8;
+    }
     this.ev.push('kick');
   }
 
@@ -558,10 +619,13 @@ export class AttackPlay {
     if (!this.atRuck) return;
     this.atRuck = false;
     for (const m of this.att) if (m.job === 1) m.out = 0.5;
-    for (const d of this.def) if (d.bound) { d.bound = false; d.stun = 0.6; }
-    // anyone still on our side of the ruck is offside until he has got back round
-    const line = (this.ruck?.x ?? 0) + 0.5;
-    for (const d of this.def) d.off = d.stun < 1e8 && !d.sweeper && d.x < line;
+    this.runBy = -1; this.runM = 0;
+    const line = this.offsideLine();
+    for (const d of this.def) {
+      d.off = this.needsRetreat(d, line);
+      if (d.bound) { d.bound = false; d.stun = 0.6; }
+    }
+    this.scrumFeeder = undefined;
   }
 
   // A sidestep. dir -1 is up the screen, 1 is down. A tackler who is about to hit dives at where the
@@ -699,7 +763,7 @@ export class AttackPlay {
       // A charge-down needs a defender right on the kicker and in the line of the kick. Then the ball
       // comes off him and is loose for either side; nothing is whistled.
       const ux = (a.x - c.x) / a.dist, uy = (a.y - c.y) / a.dist;
-      const blocker = this.def.find(d => this.up(d) && !d.off && Math.hypot(d.x - c.x, d.y - c.y) < 1.5 && ((d.x - c.x) * ux + (d.y - c.y) * uy) / (Math.hypot(d.x - c.x, d.y - c.y) || 1) > 0.6);
+      const blocker = this.def.find(d => this.up(d) && Math.hypot(d.x - c.x, d.y - c.y) < 1.5 && ((d.x - c.x) * ux + (d.y - c.y) * uy) / (Math.hypot(d.x - c.x, d.y - c.y) || 1) > 0.6);
       if (blocker && rng.chance(0.4)) {
         const b = this.ball;
         this.kicked = false; this.kickEnd = null; this.kk = 'low'; this.passer = -1;
@@ -786,6 +850,7 @@ export class AttackPlay {
   }
 
   private launch(c: Man, L: { x: number; y: number }, dist: number, kk: KickKind) {
+    this.putOnside(); // an actual kick, after the charge-down check
     const kd = KICKS[kk];
     this.chip = kk === 'low'; this.box = kk === 'box'; this.kk = kk; this.kicked = true; this.kickX = c.x;
     // the defence has to see it, turn and get going; nobody starts at full pace
@@ -917,7 +982,11 @@ export class AttackPlay {
       if (this.stepT > 0) { vy = this.stepDir * Math.max(STEP_V, Math.abs(this.lat) + 2); vx *= 0.8; }
       if (this.diveT > 0) { vx = 6.5; vy = 0; } // about a metre and a half, all told
       this.vx = vx; this.vy = vy;
-      c.x += vx * dt; c.y += vy * dt; c.anim += dt * (4 + c.v * 1.6); this.runM += Math.hypot(vx, vy) * dt;
+      c.x += vx * dt; c.y += vy * dt; c.anim += dt * (4 + c.v * 1.6);
+      const metres = Math.hypot(vx, vy) * dt;
+      // A single opponent must actually carry five metres in any direction (Law 10.10).
+      if (this.runM < 5 && this.runM + metres >= 5) this.putOnside();
+      this.runM += metres;
       if (c.y < 0 || c.y > FW) { this.finish({ k: 'turnover', x: clamp(c.x, 1, FL - 1), y: clamp(c.y, 0, FW), why: 'touch' }); return; }
       b.x = c.x; b.y = c.y; b.z = 0;
       if (c.x >= FL) { this.state = 'score'; this.scoreT = this.dived && this.diveT > 0 ? 0.5 : 0.55; this.ev.push('good'); return; }
@@ -1014,7 +1083,7 @@ export class AttackPlay {
       if (k > 0.1) {
         for (let i = 0; i < this.def.length; i++) {
           const d = this.def[i];
-          if (b.z > HEAD || !this.up(d) || d.off || this.icheck.has(i) || Math.hypot(d.x - b.x, d.y - b.y) > 0.85) continue;
+          if (b.z > HEAD || !this.up(d) || this.icheck.has(i) || Math.hypot(d.x - b.x, d.y - b.y) > 0.85) continue;
           this.icheck.add(i);
           if (rng.chance(0.2)) {
             b.mode = 'taken'; b.x = d.x; b.y = d.y; b.z = 0;
@@ -1122,7 +1191,7 @@ export class AttackPlay {
     if (b.y < 0 || b.y > FW || b.x > FL + IG) return false; // over the line: out of play
     let ai = -1, ad = reach, di = -1, dd = reach;
     this.att.forEach((m, i) => { const q = Math.hypot(m.x - b.x, m.y - b.y); if (this.free(m) && i !== this.passer && q < ad) { ad = q; ai = i; } });
-    this.def.forEach((d, i) => { const q = Math.hypot(d.x - b.x, d.y - b.y); if (this.up(d) && !d.off && d.st !== 'dive' && q < dd) { dd = q; di = i; } });
+    this.def.forEach((d, i) => { const q = Math.hypot(d.x - b.x, d.y - b.y); if (this.up(d) && d.st !== 'dive' && q < dd) { dd = q; di = i; } });
     if (ai < 0 && di < 0) return false;
     // Both sides under a high ball: it is a jump for it. The man arriving at pace has the edge, and
     // sometimes neither of them holds it and it comes down loose.
@@ -1234,14 +1303,9 @@ export class AttackPlay {
       if (d.stun > 0) { d.stun -= dt; continue; }
       if (d.st === 'miss') { d.t -= dt; if (d.t <= 0) { d.st = 'cover'; d.fooled = 0; } continue; }
       this.burn(d, d.st === 'cover', dt);
+      if (d.off) { this.retreat(d, this.offsideLine(), dt); continue; }
       const top = this.dspd(d);
       const dist = Math.hypot(tgt.x - d.x, tgt.y - d.y);
-      if (d.off) {
-        // offside: back behind the ruck first, by running. Once play has moved well on, it no longer matters.
-        const back = (this.ruck?.x ?? d.x) + 1.5;
-        if (d.x >= back || tgt.x > back + 7 || !hold && b.mode !== 'pass') d.off = false;
-        else { d.st = 'line'; this.moveTo(d, back + 1, d.y, top, dt); continue; }
-      }
       if (d.st === 'dive') {
         d.x += d.dx * DIVE_V * dt; d.y += d.dy * DIVE_V * dt; d.t -= dt; d.anim += dt * 10;
         if (hold && Math.hypot(d.x - c.x, d.y - c.y) < REACH) { if (this.contact(d, i)) return; continue; }
@@ -1376,7 +1440,7 @@ export class AttackPlay {
     c.job = 2; c.v = 0;
     const at = this.ord.indexOf(this.carrier);
     if (at >= 0) this.ord.splice(at, 1);
-    if (d) { d.st = 'miss'; d.t = 2.6; }
+    if (d) { d.st = 'miss'; d.t = 1.25; }
     this.ball.mode = 'ground'; this.ball.z = 0;
     this.setupRuck();
   }
@@ -1407,11 +1471,12 @@ export class AttackPlay {
       if (ins < 0) ins = this.ord.length;
       this.ord.splice(ins, 0, nine.i);
     }
-    this.def.filter(d => this.up(d) && !d.sweeper && dist(d) < 10).sort((p, q) => dist(p) - dist(q)).slice(0, 2).forEach(d => { d.bound = true; d.st = 'line'; });
-    for (const d of this.def) d.off = false;
+    this.def.filter(d => this.up(d) && !d.sweeper && d.x >= r.x && dist(d) < 10).sort((p, q) => dist(p) - dist(q)).slice(0, 2).forEach(d => { d.bound = true; d.st = 'line'; });
     this.bindSpots();
     this.lines.clear(); this.heading.clear(); this.spots.clear(); this.dummies.clear(); this.primary = -1; this.playName = '';
     this.setKind = null; this.rest = null; this.thrower = -1; this.jumpers = []; this.rolling = false; this.chasers = [];
+    const line = this.offsideLine();
+    for (const d of this.def) { d.off = this.needsRetreat(d, line); d.resetV = 0; }
     this.lineV = 0; this.vx = 0; this.vy = 0; this.lat = 0;
   }
 
@@ -1543,18 +1608,19 @@ export class AttackPlay {
     const eta = (m: Man) => Math.hypot(m.x - c.x, m.y - c.y) / Math.max(2, this.spd(m));
     const hunt = new Set(free.slice().sort((p, q) => eta(p.m) - eta(q.m)).slice(0, 2).map(o => o.i));
     for (const { m, i } of free) {
-      if (k.t < 0.35) { m.v *= Math.max(0, 1 - 4 * dt); continue; } // turning round
+      if (k.t < 0.22) { m.v *= Math.max(0, 1 - 4 * dt); continue; } // turning round
       const top = this.spd(m);
       m.v = Math.min(top, Math.max(0, m.v) + this.acc(m) * dt);
       const was = m.x;
       if (hunt.has(i)) { const lead = Math.min(0.6, Math.hypot(m.x - c.x, m.y - c.y) / 12); this.moveTo(m, c.x - c.v * lead, c.y, m.v, dt); }
-      else this.moveTo(m, Math.min(m.x, c.x - 7), m.y * 0.85 + c.y * 0.15, m.v * 0.55, dt); // blowing after the chase: they jog back
+      else if (m.x > c.x - 2) this.moveTo(m, c.x - 7, m.y, m.v, dt); // recover depth before sliding
+      else this.moveTo(m, Math.min(m.x, c.x - 7), m.y * 0.85 + c.y * 0.15, m.v * 0.55, dt);
       m.face = m.x < was - 0.001 ? -1 : 1;
     }
     if (k.pass) return;
     // a tackle: one go each. A missed one leaves our man on the ground and slows their man for a moment.
     for (const { m } of free) {
-      if (m.down > 0 || k.t < 0.35 || Math.hypot(m.x - c.x, m.y - c.y) > 1.05) continue;
+      if (m.down > 0 || k.t < 0.22 || Math.hypot(m.x - c.x, m.y - c.y) > 1.05) continue;
       // chasing from behind is a much worse tackle than meeting him front-on
       const p = clamp(T.counterTackle + (m.str - c.tkl) * 0.01 + (c.x < 8 ? 0.2 : 0) + 0.15 * this.ease, 0.25, 0.92) * (m.x > c.x + 0.3 ? 0.55 : 1);
       if (rng.chance(p)) {
@@ -1595,7 +1661,7 @@ export class AttackPlay {
     else {
       feeder = this.def.findIndex(d => d.pos === 'HB' && !d.bound && d.stun < 1e8);
       if (feeder < 0) feeder = this.def.findIndex(d => !d.bound && !d.sweeper && d.stun < 1e8);
-      const f = this.def[feeder];
+      const f = this.scrumFeeder = this.def[feeder];
       if (f) { f.x = r.x + 0.1; f.y = r.y + 2.3; }
       c.x = base.x - 1.5; c.y = base.y - 2;
     }
@@ -1659,15 +1725,18 @@ export class AttackPlay {
       if (this.moveTo(m, t.x, t.y, top * 0.85, dt) < 0.2) m.v = 0;
     });
     const spots = this.restSpots(r, this.rest?.line ?? T.lineDepth, this.rest ? this.rest.guard : GUARD);
+    const line = this.offsideLine();
     this.def.forEach((d, i) => {
       if (d.stun > 1e8) return;
+      d.off = this.needsRetreat(d, line);
       if (d.st === 'miss') { if (this.state !== 'tackle' || this.tk?.by !== i) { d.t -= dt; if (d.t <= 0) d.st = 'line'; } return; }
       if (d.st === 'dive') { d.st = 'miss'; d.t = 0.9; return; }
       const top = this.dspd(d) * T.ruckSpeed;
       if (d.bound) { this.moveTo(d, d.bx, d.by, top, dt); return; }
-      d.st = 'line';
+      if (d.off) { this.retreat(d, line, dt); return; }
+      d.st = 'line'; d.resetV = 0;
       const s = spots.get(i);
-      if (s) this.moveTo(d, s.x, s.y, top * 0.8 * T.ruckReset, dt);
+      if (s) this.moveTo(d, s.x, s.y, top * (s.x > d.x ? 1 : 0.8) * T.ruckReset, dt);
     });
     this.spread(dt);
     return nineD;
@@ -1680,8 +1749,11 @@ export class AttackPlay {
     if (this.ruckOk === 'steal' || this.ruckOk === 'pen') {
       // Their man gets over the ball before our support does: shown, then whistled.
       let thief: Def | null = null, td = 1e9;
-      for (const d of this.def) { const q = Math.hypot(d.x - r.x, d.y - r.y); if (d.stun <= 0 && d.st !== 'miss' && q < td) { td = q; thief = d; } }
-      if (thief && td > 0.7 && this.ruckT < 2.5) { thief.bound = false; this.moveTo(thief, r.x - 0.4, r.y, this.spd(thief), dt); return; }
+      for (const d of this.def) { const q = Math.hypot(d.x - r.x, d.y - r.y); if (!d.off && d.stun <= 0 && d.st !== 'miss' && q < td) { td = q; thief = d; } }
+      if (thief && td > 0.7 && this.ruckT < 2.5) {
+        // He is part of the contest. Let breakdown move him to the ball once per frame.
+        thief.bound = true; thief.bx = r.x - 0.4; thief.by = r.y; return;
+      }
       if (this.ruckOk === 'steal') {
         if (thief) { this.ball.mode = 'taken'; this.ball.x = thief.x; this.ball.y = thief.y; }
         this.flash = 'TURNED OVER!'; this.flashT = 0.9;
