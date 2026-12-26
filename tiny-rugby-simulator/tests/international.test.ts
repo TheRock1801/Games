@@ -42,10 +42,18 @@ it('plays all 24 nations through the mobile menus with six legacy saves present'
     expect(game.career?.teamId).toBe(id);
     tap(90, 140);
     expect(game.scene).toBeInstanceOf(MatchCentreScene);
-    for (let r = 0; r < 7; r++) tap(265, 150);
+    for (let r = 0; r < 7; r++) {
+      tap(265, 150);
+      if (labels.includes('Simulate this match?')) {
+        tap(98, 131);
+        expect(labels).toContain('Simulated result');
+        tap(160, 145);
+      }
+    }
     const cup = activeComp(game.career!);
     expect(cup.done).toBe(true);
     expect(WC_POOLS.flat()).toContain(cup.champion);
+    for (let frame = 0; frame < 10; frame++) game.frame(1 / 30);
     tap(160, 150);
     expect(game.scene).toBeInstanceOf(TitleScene);
     expect(careerCards(store, true)[0].line).toBe('Complete');

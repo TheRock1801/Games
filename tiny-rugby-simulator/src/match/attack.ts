@@ -89,6 +89,14 @@ const TRY_DIVE = 3.2;       // the runner can dive for the line from this close:
 // and can only be caught where it comes down. That is how a winger is picked out with a cut-out pass.
 export const passArc = (dist: number) => 0.3 + dist * 0.06 + Math.max(0, dist - 9) * 0.26;
 const HEAD = 2.1; // a ball higher than this is out of reach
+const CATCH_REACH = 1.4; // metres a runner can stretch for a pass as it comes down
+const passTime = (dist: number) => 0.1 + dist / T.passSpeed;
+
+// A slightly upfield thumb angle still means pass. Keep its length and side, but
+// make it flat. Apply the same constraint after the passer's handling error.
+function passPoint(c: Man, ux: number, uy: number, dist: number) {
+  return ux > 0 ? { x: c.x, y: c.y + Math.sign(uy) * dist } : { x: c.x + ux * dist, y: c.y + uy * dist };
+}
 
 export class AttackPlay {
   att: Man[]; def: Def[]; carrier: number;
@@ -151,7 +159,7 @@ export class AttackPlay {
   private playAt = { x: 0, y: 0 };
   flipped = false;                      // the called play has been turned over for this side of the field
   private turns: { t: number; to: number; x: number; y: number }[] = []; // changes of direction the play makes, soonest first      // where the ball was when the play was called // passes the called play makes by itself, soonest first
-  private only = -1;                    // a pass the play made for one man: nobody else of ours takes it
+  private only = -1;                    // a called pass or cut-out: inside runners let it go
   noFumble = false;                     // the training board's preview shows the play as drawn, without the dropped ball
   private fumbleAt = -1; private scriptN = 0; private dropNext = false; // which of the play's own passes, if any, will be put down
   private goT = 0;                      // when this phase was started
@@ -637,7 +645,7 @@ export class AttackPlay {
     }
     if (ux <= 0.3) {
       const dist = 3 + 21 * power;
-      return { kind: 'pass', x: c.x + ux * dist, y: c.y + uy * dist, dist, drop: false, chip: false, box: false, arc: passArc(dist), kk: 'low' };
+      return { kind: 'pass', ...passPoint(c, ux, uy, dist), dist, drop: false, chip: false, box: false, arc: passArc(dist), kk: 'low' };
     }
     const box = this.state === 'ready' && this.atRuck;
     // a short pull is a chip of 6 to 14 metres; beyond that the range opens out
@@ -669,14 +677,19 @@ export class AttackPlay {
     c.pose = 'pass'; c.poseT = 0.3; this.stepT = 0; this.poise = false; this.latGoal = 0;
     const turn = (sd: number) => {
       const e = rng.norm(0, sd), cs = Math.cos(e), sn = Math.sin(e), ux = (a.x - c.x) / a.dist, uy = (a.y - c.y) / a.dist;
-      return { x: c.x + (ux * cs - uy * sn) * a.dist, y: c.y + (ux * sn + uy * cs) * a.dist };
+      const dx = ux * cs - uy * sn, dy = ux * sn + uy * cs;
+      return a.kind === 'pass' ? passPoint(c, dx, dy, a.dist) : { x: c.x + dx * a.dist, y: c.y + dy * a.dist };
     };
     if (a.kind === 'pass') {
       // Good hands put it where it was aimed. Poor hands are a little off, never wildly.
       const to = turn(Math.max(0, 90 - c.hnd) * 0.002 / T.passAccuracy);
-      Object.assign(this.ball, { mode: 'pass', fx: c.x, fy: c.y, tx: to.x, ty: to.y, t: 0, dur: 0.1 + a.dist / T.passSpeed, dist: a.dist, target: -1 });
+      Object.assign(this.ball, { mode: 'pass', fx: c.x, fy: c.y, tx: to.x, ty: to.y, t: 0, dur: passTime(a.dist), dist: a.dist, target: -1 });
       this.passer = this.carrier;
-      this.ball.target = this.receiver();
+      // On a cut-out the inside backs leave the ball for the wider man if
+      // he can still reach the real throw. Defenders can always intercept.
+      const wide = a.dist >= 2 * SPACING && this.passReceiver(a);
+      if (wide && this.arrival(wide, to.x, to.y) <= this.ball.dur) this.only = this.att.indexOf(wide);
+      this.ball.target = this.only >= 0 ? this.only : this.receiver();
       this.icheck.clear(); this.passes++; this.ev.push('pass');
       return;
     }
@@ -713,18 +726,32 @@ export class AttackPlay {
     this.launch(c, L, Math.hypot(L.x - c.x, L.y - c.y), a.kk);
   }
 
-  // Who is best placed to get to where the pass is going: the man who can be there soonest, counting
-  // the pace he already has. The ball goes where it was aimed; this only decides who runs for it.
-  private receiver(): number {
-    const b = this.ball;
+  // Estimate the run up to full pace, then the sprint. A wide runner has more
+  // time to accelerate than the man beside the passer on a short ball.
+  private arrival(m: Man, x: number, y: number) {
+    const gap = Math.max(0, Math.hypot(x - m.x, y - m.y) - CATCH_REACH);
+    const top = this.spd(m), v = Math.min(top, m.v), acc = this.acc(m);
+    const ramp = (top - v) / acc, run = (top + v) * ramp / 2;
+    return gap <= run ? (Math.sqrt(v * v + 2 * acc * gap) - v) / acc : ramp + (gap - run) / top;
+  }
+
+  // Preview and chase use the same ranking. No snapping the ball to a runner,
+  // and no consuming random numbers while a thumb is still down.
+  private receiver(x = this.ball.tx, y = this.ball.ty, passer = this.passer): number {
     let best = -1, bt = 1e9, pt = 1e9;
     this.att.forEach((m, i) => {
-      if (i === this.passer || !this.free(m) || this.dummies.has(i)) return;
-      const eta = Math.hypot(b.tx - m.x, b.ty - m.y) / Math.max(2, (this.spd(m) + m.v) / 2);
+      if (i === passer || !this.free(m) || this.dummies.has(i)) return;
+      const eta = this.arrival(m, x, y);
       if (i === this.primary) pt = eta;
       if (eta < bt) { bt = eta; best = i; }
     });
-    return pt <= bt + 0.5 ? this.primary : best;
+    return pt < 1e9 && pt <= bt + 0.5 ? this.primary : best;
+  }
+
+  passReceiver(a: Aim): Man | undefined {
+    if (a.kind !== 'pass' || a.y < 0 || a.y > FW || a.x < -IG) return;
+    const m = this.att[this.receiver(a.x, a.y, this.carrier)];
+    if (m && this.arrival(m, a.x, a.y) <= passTime(a.dist)) return m;
   }
 
   // A player gets his hands to the ball. Returns true if he drops it.
@@ -997,7 +1024,7 @@ export class AttackPlay {
           }
         }
         // A man right in the ball's path takes it; near the end of its flight anyone close can reach it.
-        let ci = -1, cd = k >= 0.6 ? 1.4 : 0.7;
+        let ci = -1, cd = k >= 0.6 ? CATCH_REACH : 0.7;
         if (b.z > HEAD && k < 0.92) cd = 0; // still over everybody's head
         this.att.forEach((m, i) => {
           if (i === this.passer || !this.free(m) || (this.only >= 0 && i !== this.only && this.free(this.att[this.only]))) return;
@@ -1544,7 +1571,8 @@ export class AttackPlay {
       k.cool = 0.7;
       const mate = near.slice(0, 3).map(o => o.i).find(j => {
         const r = this.def[j], gap = Math.abs(r.y - c.y);
-        return this.up(r) && r.x >= c.x - 0.5 && gap > 2 && gap < 10 && free.every(o => Math.hypot(o.m.x - r.x, o.m.y - r.y) > 3);
+        // They attack towards x = 0, so a legal receiver is level or further right.
+        return this.up(r) && r.x >= c.x && gap > 2 && gap < 10 && free.every(o => Math.hypot(o.m.x - r.x, o.m.y - r.y) > 3);
       });
       if (mate !== undefined && rng.chance(0.75)) {
         const r = this.def[mate], dist = Math.hypot(r.x - c.x, r.y - c.y);

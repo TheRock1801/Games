@@ -2,7 +2,7 @@ import { Rng, clamp } from '../engine/rng';
 import { T, type Formation } from '../config';
 import { AttackPlay, FL, FW, LO_SPOTS, MID, POST, type PlayEnd, type Runner, type StartCfg, type Tackler } from './attack';
 import { Timing } from './minigames';
-import { simOpp, type Next, type OppResult, type OppStart } from './oppsim';
+import { attackShape, simOpp, type AttackShape, type DefenceCall, type Next, type OppResult, type OppStart } from './oppsim';
 import type { MatchResult } from '../career/types';
 
 export interface Side {
@@ -50,6 +50,7 @@ export const LO_ZONES = LO_SPOTS, LO_NAMES = ['Front', 'Middle', 'Back'];
 export const LO_OVER = 16.5;
 // how long the CONTESTED call stays up before the ruck bar starts
 export const RUCK_INTRO = 0.85;
+export const DEFENCE_WINDOW = 2, SIM_STEP = 0.8;
 // seconds for the throw to reach the jumper, and for him to tap it down to the halfback
 export const LO_FLY = 0.6, LO_TAP = 0.4;
 export interface Lineout { phase: 'aim' | 'fly'; t: number; dist: number; ang: number; zone: number; won: boolean; marked: number; maxD: number; crooked?: boolean }
@@ -87,6 +88,9 @@ export class Match {
   wind = { x: 0, y: 0 };
   banner = { title: '', sub: '', t: 0, dur: 1, then: () => {} };
   sim: OppResult | null = null; simT = 0;
+  defence: { start: OppStart; shape: AttackShape } | null = null;
+  private simDelay = 0;
+  get simFrame() { return Math.max(0, this.simT - this.simDelay) / SIM_STEP; }
   spot = { x: 50, y: MID };
   options: string[] = [];
   stats = { metres: 0, breaks: 0, phases: 0, passes: 0 };
@@ -169,8 +173,20 @@ export class Match {
 
   private startOpp(st: OppStart) {
     if (this.clockCheck()) return;
-    this.sim = simOpp(st, { us: this.us.name, name: this.them.name, att: this.them.att, def: this.us.def, kick: this.them.kick }, this.rng);
-    this.simT = 0; this.mode = 'oppsim';
+    this.sim = null; this.simT = this.simDelay = 0; this.mode = 'oppsim';
+    this.defence = { start: st, shape: attackShape(st, this.them) };
+    if (st.kind === 'penalty') this.callDefence(); // the kicker already has the ball
+  }
+
+  // Resolve only once, on a call, skip or timeout. Borrow the decision time from
+  // the final hold so the possession lasts exactly as long as the original ticker.
+  callDefence(call?: DefenceCall) {
+    if (this.mode !== 'oppsim' || !this.defence) return;
+    const { start, shape } = this.defence;
+    this.defence = null;
+    this.simDelay = Math.max(0, Math.min(this.simT, DEFENCE_WINDOW) - SIM_STEP);
+    this.sim = simOpp(start, { us: this.us.name, name: this.them.name, att: this.them.att, def: this.us.def, kick: this.them.kick },
+      this.rng, call ? { call, shape } : undefined);
   }
 
   private finishOpp() {
@@ -484,9 +500,11 @@ export class Match {
   // A tap: skips banners and the opposition ticker.
   tap() {
     if (this.mode === 'banner' && this.banner.t > 0.35) this.banner.t = this.banner.dur;
-    else if (this.mode === 'oppsim' && this.sim) {
-      const all = this.sim.lines.length * 0.8;
-      if (this.simT < all) this.simT = all; else this.simT = all + 99;
+    else if (this.mode === 'oppsim') {
+      this.callDefence();
+      const all = this.sim!.lines.length * SIM_STEP;
+      this.simT = this.simT - this.simDelay < all ? all : all + 99;
+      this.simDelay = 0;
     }
   }
 
@@ -534,7 +552,8 @@ export class Match {
       }
       case 'oppsim': {
         this.simT += dt;
-        if (this.simT > this.sim!.lines.length * 0.8 + 1.6) this.finishOpp();
+        if (this.defence && this.simT >= DEFENCE_WINDOW) this.callDefence();
+        if (this.sim && this.simT > this.sim.lines.length * SIM_STEP + 1.6) this.finishOpp();
         break;
       }
     }

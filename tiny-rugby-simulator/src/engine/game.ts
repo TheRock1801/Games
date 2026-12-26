@@ -3,7 +3,7 @@ import type { Career } from '../career/types';
 import { C, syncTheme } from '../theme';
 
 // ts: when the browser saw the touch, in seconds. Finer than the frame clock, so swipe speed can be measured.
-export interface PEv { t: 'down' | 'move' | 'up'; id: number; x: number; y: number; ts?: number }
+export interface PEv { t: 'down' | 'move' | 'up' | 'cancel'; id: number; x: number; y: number; ts?: number }
 export interface Scene { update(dt: number): void; draw(g: Gfx): void; onEv?(e: PEv): void }
 export interface Store { get(k: string): string | null; set(k: string, v: string): void; del(k: string): void }
 
@@ -32,9 +32,11 @@ export class Game {
         this.ptr = { x: e.x, y: e.y, down: true };
       } else if (e.t === 'move') {
         this.ptr.x = e.x; this.ptr.y = e.y;
-      } else {
+      } else if (e.id === this.d0.id) {
+        // The OS can take a gesture away. End only that press and never synthesize a tap.
         this.ptr.down = false;
-        if (e.id === this.d0.id && Math.hypot(e.x - this.d0.x, e.y - this.d0.y) < 10 && this.time - this.d0.t < 0.6) {
+        this.d0.id = -1;
+        if (e.t === 'up' && Math.hypot(e.x - this.d0.x, e.y - this.d0.y) < 10 && this.time - this.d0.t < 0.6) {
           this.tap = { x: e.x, y: e.y };
         }
       }

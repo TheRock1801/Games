@@ -41,8 +41,12 @@ export function loadCareer(store: Store, id: string): Career | null {
 export function saveCareer(store: Store, c: Career) {
   const ids = careerIds(store);
   if (!c.id) c.id = newId(ids);
-  store.set(keyOf(c.id), JSON.stringify(c));
+  const data = JSON.stringify(c);
+  store.set(keyOf(c.id), data);
+  // The web store can decline a write (e.g. quota). Never claim a result is saved in that case.
+  if (store.get(keyOf(c.id)) !== data) return false;
   if (!ids.includes(c.id)) store.set(INDEX_KEY, JSON.stringify([...ids, c.id]));
+  return readIndex(store).includes(c.id);
 }
 
 export function deleteCareer(store: Store, id: string) {

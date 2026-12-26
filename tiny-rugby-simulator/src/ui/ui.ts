@@ -33,6 +33,16 @@ export function button(game: Game, g: Gfx, x: number, y: number, w: number, h: n
   return false;
 }
 
+// Keep the score centred. Fit each country to its own side, including three-digit scores.
+export function scoreLine(g: Gfx, left: string, us: number, them: number, right: string, y: number) {
+  const score = `${us} - ${them}`, style = { display: true };
+  const gap = g.tw(score, 18, style) / 2 + 8, width = 126 - gap;
+  const size = 12 * Math.min(1, width / Math.max(1, g.tw(left, 12, style), g.tw(right, 12, style)));
+  g.label(left, W / 2 - gap, y + (18 - size) / 2, size, C.ink, { align: 2, ...style });
+  g.label(score, W / 2, y, 18, C.ink, { align: 1, ...style });
+  g.label(right, W / 2 + gap, y + (18 - size) / 2, size, C.ink, style);
+}
+
 export function topBar(g: Gfx, title: string, right = '', col = C.dark, col2 = C.gold) {
   g.rect(g.left, 0, g.vw, 18, col); g.rect(g.left, 18, g.vw, 1, col2);
   g.label(title, 8, 3, 11, inkOn(col), { display: true });

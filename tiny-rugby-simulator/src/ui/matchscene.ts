@@ -5,19 +5,18 @@ import { isMuted, setMuted, sfx } from '../engine/audio';
 import { T, type Formation } from '../config';
 import { SET_PLAYS_ENABLED, bookOf } from '../plays';
 import { AttackPlay, FL, FW, IG, MID, POST, type Aim } from '../match/attack';
-import { LO_FLY, LO_NAMES, LO_OVER, LO_STRAIGHT, LO_TAP, LO_ZONES, Match, RUCK_INTRO, type Side } from '../match/match';
+import { DEFENCE_WINDOW, LO_FLY, LO_NAMES, LO_OVER, LO_STRAIGHT, LO_TAP, LO_ZONES, Match, RUCK_INTRO, type Side } from '../match/match';
 import { where } from '../match/oppsim';
 import type { MatchResult } from '../career/types';
-import { C, PITCH, button, colourDist, drawBall, drawMatchBall, drawPlayer, inRect, tc, type Rect, type SpritePose } from './ui';
+import { C, PITCH, scoreLine, button, colourDist, drawBall, drawMatchBall, drawPlayer, inRect, tc, type Rect, type SpritePose } from './ui';
 
 // The pitch is far bigger than the screen: the camera follows the ball along it and across it.
 // Pixels per metre along the pitch come from the tuning config; across it is a little tighter.
 const TOP = 14;
-// Set once the first real match has been played. Until then the match explains the controls; after it,
-// nothing on the pitch is explained at all (Rocky, 2026-12-01: "too many instructions and text").
+const RUSH: Rect = [12, 63, 50, 34], DRIFT: Rect = [258, 63, 50, 34];
+// Only the first match gets the full tutorial. Short prompts cover stoppages in every match.
 export const TUTORIAL_KEY = 'trytime.tutorial.v1';
-// The in-match hints (hint bars, "swipe forward to dive" and so on). Rocky found them unnecessary even in
-// the first match (2026-12-01), so they are off; the first match's opening card is all that is explained.
+// Leave the longer hint bars off to keep the pitch clear.
 const HINTS = false;
 const VIEW_H = H - TOP;
 const ZP = 4;              // pixels a ball rises per metre of height
@@ -57,13 +56,17 @@ export class MatchScene implements Scene {
   private allPlays: Formation[] = [];
   private idle = 0;
   // tutorial: this is the player's first match, so the controls are explained. intro: the opening card is up.
-  private tutorial = false; private intro = false; private taught = false;
+  private tutorial = false; private intro = false;
+  private resultSaved?: boolean;
   // The pause button (top-left of the scoreboard) stops everything until Resume is pressed.
   private paused = false;
+  private showingControls = false;
+  private readyTime = 0;
   private pauseRect(): Rect { return [this.left, 0, 16, TOP]; }
   private canPause() { return !this.intro && !this.report && this.m.mode !== 'fulltime'; }
 
-  constructor(private game: Game, us: Side, them: Side, knockout: boolean, seed: number, private onDone: (r: MatchResult) => void, private sandbox?: Sandbox) {
+  constructor(private game: Game, us: Side, them: Side, knockout: boolean, seed: number, private onDone: (r: MatchResult) => void,
+    private sandbox?: Sandbox, private saveResult?: (r: MatchResult) => boolean) {
     // Swap the away kit if the two jerseys are too alike.
     this.them = them;
     if (colourDist(us.c1, them.c1) < 170) {
@@ -106,6 +109,11 @@ export class MatchScene implements Scene {
 
   onEv(e: PEv) {
     const m = this.m;
+    // A cancelled pointer has no release coordinates. Never feed it into flick or kick logic.
+    if (e.t === 'cancel') {
+      if (this.touches.delete(e.id) && m.mode === 'goalkick' && m.pk?.phase === 'aim') m.pk.phase = 'wait';
+      return;
+    }
     if (this.sandbox && e.t === 'down' && inRect(e, this.exitRect())) { this.sandbox.onExit(); return; }
     if (this.paused) return; // the pause card's buttons take their taps when it is drawn
     if (e.t === 'down' && this.canPause() && inRect(e, this.pauseRect())) { this.paused = true; this.touches.clear(); sfx('ui'); return; }
@@ -203,7 +211,8 @@ export class MatchScene implements Scene {
   }
   private loAim(t: { x: number; y: number; x0: number; y0: number }) {
     const a = this.aimOf(t), lo = this.m.lo!, g = this.loGeom();
-    if (!a) return null;
+    // A sideways swipe with a few pixels of vertical jitter is not a throw.
+    if (!a || Math.abs(t.y - t.y0) < AIM_MIN) return null;
     const inward = a.ay * g.into;
     if (inward <= 0) return null;
     // only a sensible corridor into the lineout: no throwing it down the touchline
@@ -217,6 +226,7 @@ export class MatchScene implements Scene {
     const lo = this.m.lo;
     if (lo === this.loFor) return;
     this.loFor = lo;
+    this.touches.clear(); // a thumb still held from the previous phase cannot throw
     this.loStage = lo && !this.sandbox && SET_PLAYS_ENABLED && this.loPlays().length ? 'ask' : 'throw';
   }
   private loRects(): Rect[] { return [[W / 2 - 86, 64, 82, 34], [W / 2 + 4, 64, 82, 34]]; }
@@ -250,14 +260,18 @@ export class MatchScene implements Scene {
   private lineoutEv(e: PEv) {
     const lo = this.m.lo!;
     if (lo.phase !== 'aim') return;
-    if (e.t === 'down') { this.touches.clear(); this.touches.set(e.id, { id: e.id, side: 'ball', x0: e.x, y0: e.y, x: e.x, y: e.y, hist: [], armed: true, last: 0, t0: this.now }); return; }
+    // Resting a second thumb must not cancel the first thumb's throw.
+    if (e.t === 'down') { this.touches.set(e.id, { id: e.id, side: 'ball', x0: e.x, y0: e.y, x: e.x, y: e.y, hist: [], armed: true, last: 0, t0: this.now }); return; }
     const t = this.touches.get(e.id);
     if (!t) return;
     t.x = e.x; t.y = e.y;
     if (e.t !== 'up') return;
     this.touches.delete(e.id);
     const a = this.loAim(t);
-    if (a) this.m.throwLine(a.dist, a.ang);
+    if (a) {
+      this.touches.clear();
+      this.m.throwLine(a.dist, a.ang);
+    }
   }
 
   // ---- long kicks the player aims himself: a penalty kick for touch, and our kick-off ----
@@ -319,8 +333,12 @@ export class MatchScene implements Scene {
     const m = this.m;
     this.now += dt;
     if (this.report || this.intro || this.paused) return;
-    // the first match is over: from now on the game explains nothing
-    if (this.tutorial && !this.taught && this.m.mode === 'fulltime') { this.taught = true; this.game.store.set(TUTORIAL_KEY, '1'); }
+    // Allow a moment to read the formation before prompting for the next phase.
+    const waiting = (m.mode === 'play' && m.play?.state === 'ready') ||
+      (m.mode === 'goalkick' && m.pk && (m.pk.phase === 'wait' || m.pk.phase === 'aim'));
+    const finger = this.touch('ball');
+    const aiming = finger && this.aimOf(finger);
+    this.readyTime = waiting && !aiming ? this.readyTime + dt : 0;
     if (this.count > 0) {
       // 3, 2, 1: everybody stands still. At GO the play runs, and from then on the ball is the player's to pass.
       this.count -= dt;
@@ -343,8 +361,20 @@ export class MatchScene implements Scene {
       } else p.drift = 0;
       if (p.state !== 'ready') this.bookOpen = false;
     } else if (this.touches.size && m.mode !== 'ruck' && m.mode !== 'lineout' && m.mode !== 'touchkick' && m.mode !== 'goalkick') this.touches.clear();
-    if (this.game.tap && (m.mode === 'banner' || m.mode === 'oppsim')) m.tap();
+    const tap = this.game.tap;
+    if (tap && m.mode === 'oppsim') {
+      const call = inRect(tap, RUSH) ? 'rush' : inRect(tap, DRIFT) ? 'drift' : null;
+      if (call && m.defence) { m.callDefence(call); sfx('ui'); }
+      else m.tap();
+      this.game.tap = null; // a skip must not also press a button on the next screen
+    } else if (tap && m.mode === 'banner') m.tap();
     m.update(dt);
+    // Commit on the same frame as the whistle. A skip tap must not dismiss the result.
+    if (m.done && this.resultSaved === undefined) {
+      this.game.tap = null;
+      this.resultSaved = this.saveResult?.(m.result()) ?? true;
+      if (this.tutorial) this.game.store.set(TUTORIAL_KEY, '1');
+    }
     for (const s of m.sfx.splice(0)) sfx(s);
     // A test run of a play ends at the first tackle, score or mistake, with a short report.
     const tp = m.play;
@@ -470,7 +500,7 @@ export class MatchScene implements Scene {
     }
   }
 
-  // The first match only: which thumb does what, before a ball is kicked. Tap to start.
+  // Describe the two sides of the pitch so these instructions also work with a mouse.
   private drawIntro(g: Gfx) {
     const L = this.left, VW = this.vw, mid = L + VW / 2, t = this.now;
     g.rect(L, TOP, VW, H - TOP, C.dark, 0.9);
@@ -493,18 +523,39 @@ export class MatchScene implements Scene {
       }
       lines.forEach((ln, i) => g.label(ln, cx, TOP + 104 + i * 11, 8, C.ink, { align: 1 }));
     };
-    half(L + VW / 4, 'Left thumb', 'RUN', ['Touch and hold to run', 'Drag up or down to move across', 'Flick to sidestep'], false);
-    half(L + VW * 0.75, 'Right thumb', 'PASS & KICK', ['Pull back, then let go', 'Aim back or across to pass', 'Aim up the field to kick'], true);
-    g.label('Your first match. Tap to start', W / 2, H - 16, 9, C.gold, { align: 1, bold: true, a: 0.7 + 0.3 * Math.sin(t * 4) });
+    half(L + VW / 4, 'Left half of screen', 'RUN', ['Press to run', 'Drag up or down to steer', 'Flick to sidestep'], false);
+    half(L + VW * 0.75, 'Right half of screen', 'PASS & KICK', ['Pull away from the target, let go', 'Aim back or across to pass', 'Aim forward to kick'], true);
+    g.label('Tap or click to start', W / 2, H - 16, 9, C.gold, { align: 1, bold: true, a: 0.7 + 0.3 * Math.sin(t * 4) });
   }
 
   // The pause card: the match is frozen underneath until Resume.
   private drawPaused(g: Gfx) {
     const L = this.left, VW = this.vw;
     g.rect(L, TOP, VW, H - TOP, C.dark, 0.82);
-    this.outlined(g, 'PAUSED', W / 2, 46, 28, C.gold);
+    if (this.showingControls) {
+      g.label('CONTROLS', W / 2, 20, 13, C.gold, { align: 1, display: true });
+      const panel = (x: number, y: number, title: string, first: string, second: string) => {
+        g.card(x, y, 150, 33, C.dark, 0.9);
+        g.label(title, x + 6, y + 2, 8, C.gold, { bold: true });
+        g.label(first, x + 6, y + 12, 7.5, C.ink);
+        g.label(second, x + 6, y + 22, 7.5, C.ink);
+      };
+      panel(7, 38, 'Left side   Run', 'Press to run. Drag to steer.', 'Flick up or down to sidestep.');
+      panel(163, 38, 'Right side   Pass or kick', 'Pull away from the target, let go.', 'Aim across to pass, ahead to kick.');
+      panel(7, 73, 'Lineout', 'Pull up for a throw from the top.', 'Pull down from the bottom.');
+      panel(163, 73, 'Contested ruck', 'Tap when the marker hits green.', 'Gold wins a penalty.');
+      panel(7, 108, 'Kick at goal', 'Pull left. Allow for wind.', 'Touch starts the conversion rush.');
+      panel(163, 108, 'Scrum and maul', 'Wait for the scrum to finish.', 'Tap to play away from a maul.');
+      if (button(this.game, g, 7, 146, 150, 26, 'Back', { size: 9 })) this.showingControls = false;
+      if (button(this.game, g, 163, 146, 150, 26, 'Resume', { primary: true, size: 10 })) {
+        this.showingControls = false; this.paused = false; this.touches.clear();
+      }
+      return;
+    }
+    this.outlined(g, 'PAUSED', W / 2, 40, 28, C.gold);
     if (button(this.game, g, W / 2 - 60, 88, 120, 24, 'Resume', { primary: true, size: 11 })) { this.paused = false; this.touches.clear(); return; }
-    if (button(this.game, g, W / 2 - 60, 118, 120, 18, isMuted() ? 'Sound: off' : 'Sound: on', { size: 8 })) setMuted(!isMuted());
+    if (button(this.game, g, W / 2 - 60, 116, 120, 24, 'Controls', { size: 9 })) this.showingControls = true;
+    if (button(this.game, g, W / 2 - 60, 144, 120, 24, isMuted() ? 'Sound off' : 'Sound on', { size: 8 })) setMuted(!isMuted());
   }
 
   // Big display lettering with a dark outline, for calls that must not be missed.
@@ -791,7 +842,44 @@ export class MatchScene implements Scene {
     if (kick) {
       g.frame(ex - 6, ey - 3, 13, 7, col); g.rect(ex - 1, ey - 1, 3, 3, col);
       this.kickStrip(g, p, a);
-    } else { g.rect(ex - 2, ey - 8, 5, 5, C.gold); g.rect(ex - 1, ey - 7, 3, 3, C.dark); }
+    } else this.passTarget(g, p, a, ex, ey);
+  }
+
+  // Keep the point of aim separate from the runner. A hollow square is a
+  // throw into space. Only a runner who can make the catch gets a ring.
+  private passTarget(g: Gfx, p: AttackPlay, a: Aim, ex: number, ey: number) {
+    const runner = p.passReceiver(a);
+    const out = a.y < 0 || a.y > FW || a.x < -IG;
+    const colour = out ? C.red : runner ? C.gold : C.ink;
+    const markY = ey - Math.round(6 * this.k);
+    g.rect(ex - 3, markY - 3, 7, 7, C.dark);
+    g.frame(ex - 2, markY - 2, 5, 5, colour);
+    if (runner) {
+      g.rect(ex - 1, markY - 1, 3, 3, colour);
+      const x = this.X(runner.x), y = this.Y(runner.y);
+      const w = Math.round(8 * this.k);
+      for (const side of [-1, 1]) {
+        g.rect(x + side * w - 2, y - 2, 5, 5, C.dark);
+        g.rect(x + side * w - 1, y - 1, 3, 3, colour);
+        g.rect(x - w + 1, y + side * 2 - 1, 2 * w - 1, 3, C.dark);
+        g.rect(x - w + 1, y + side * 2, 2 * w - 1, 1, colour);
+      }
+    }
+    const left = this.left, right = left + this.vw;
+    const visible = (x: number, y: number) => x >= left + 4 && x <= right - 4 && y >= TOP + 4 && y <= H - 4;
+    // If the landing point is visible but the man is off camera, point to him.
+    let x = ex, y = markY;
+    if (visible(x, y) && runner) { x = this.X(runner.x); y = this.Y(runner.y); }
+    if (visible(x, y)) return;
+    const label = out ? (a.x < -IG ? 'DEAD' : 'TOUCH') : runner?.pos ?? 'SPACE';
+    const w = Math.ceil(g.tw(label, 7, { bold: true }) / 2) + 4;
+    const cx = clamp(x, left + w + 6, right - w - 6), cy = clamp(y, TOP + 11, H - 11);
+    g.card(cx - w, cy - 6, w * 2, 12, C.dark);
+    g.label(label, cx, cy - 4, 7, colour, { bold: true, align: 1 });
+    for (let i = 0; i < 4; i++) {
+      if (y < TOP + 4 || y > H - 4) g.rect(cx - 3 + i, cy + Math.sign(y - cy) * (6 + i), 7 - i * 2, 1, colour);
+      else g.rect(cx + Math.sign(x - cx) * (w + i), cy - 3 + i, 1, 7 - i * 2, colour);
+    }
   }
 
   // The lineout is played by the real players: three jumpers, the thrower on the line, the halfback
@@ -830,7 +918,13 @@ export class MatchScene implements Scene {
       return;
     }
     drawMatchBall(g, tx + 5 * k, ty - 12 * k, k);
-    const t = this.touch('ball'), a = t ? this.loAim(t) : null;
+    // Keep the instruction over the stands, on the side with room next to the thrower.
+    const upper = geo.into > 0, x = tx < W / 2 ? this.left + this.vw - 143 : this.left + 4;
+    const y = upper ? TOP + 3 : H - 20;
+    let t = this.touch('ball');
+    for (const finger of this.touches.values()) if (this.loAim(finger)) { t = finger; break; }
+    const a = t ? this.loAim(t) : null;
+    g.card(x, y, 139, 18, C.dark, 0.95);
     if (t) { g.frame(t.x0 - 4, t.y0 - 4, 9, 9, C.ink); g.rect(t.x - 2, t.y - 2, 5, 5, C.gold, 0.8); }
     if (a) {
       // white when it is straight, orange when it is drifting, red when it is a real risk
@@ -839,14 +933,18 @@ export class MatchScene implements Scene {
       LO_ZONES.forEach((z, i) => { if (Math.abs(a.dist - z) < Math.abs(a.dist - LO_ZONES[zone])) zone = i; });
       this.dots(g, tx, ty - 6 * k, e.x, e.y - 6 * k, 3.5, 9, col, false);
       g.frame(e.x - 5, e.y - 18 * k, 11, 7, col);
-      if (HINTS) g.label(a.dist > LO_OVER ? 'Over the top, to the backs' : m.notStraightChance(a.ang) > 0 ? 'Not straight: towards your line' : a.ang > LO_STRAIGHT ? 'Drifting towards them' : `Straight, to the ${LO_NAMES[zone].toLowerCase()}`, W / 2, geo.into > 0 ? H - 31 : TOP + 22, 9, col, { align: 1, bold: true });
+      const target = a.dist > LO_OVER ? 'Over the top' : LO_NAMES[zone] + (lo.marked === zone ? ' (marked)' : '');
+      const action = a.dist <= LO_OVER && Math.abs(a.ang) > LO_STRAIGHT ? 'Straighten your pull' : 'Release to throw';
+      g.label(target, x + 69, y + 1, 7.5, col, { align: 1, bold: true });
+      g.label(action, x + 69, y + 9, 7, C.ink, { align: 1 });
+      return;
     }
-    if (!HINTS) return;
-    // the hint sits at whichever edge the thrower is not standing on
-    const hy = geo.into > 0 ? H - 19 : TOP;
-    g.rect(this.left, hy, this.vw, 19, C.dark, 0.62);
-    g.label('Lineout: pull back to aim the throw, let go to throw', W / 2, hy + 2, 7, C.ink, { align: 1 });
-    g.label('Throw it straight. Short to the front, long to the back', W / 2, hy + 10, 6.5, C.dim, { align: 1 });
+    // Show the direction of the finger, which is opposite the ball's flight.
+    const tip = y + (upper ? 3 : 14);
+    g.rect(x + 10, y + 4, 2, 10, C.gold);
+    for (let i = 0; i < 5; i++) g.rect(x + 10 - i, tip + geo.into * i, 2 + 2 * i, 1, C.gold);
+    g.label(upper ? 'Lineout   Pull UP' : 'Lineout   Pull DOWN', x + 21, y + 1, 7.5, C.gold, { bold: true });
+    g.label('Start anywhere, then release', x + 21, y + 9, 7, C.ink);
   }
 
   private hud(g: Gfx) {
@@ -859,12 +957,21 @@ export class MatchScene implements Scene {
     g.label(us.name, L + 27, 3, 7, C.ink, { bold: true }); g.label(String(m.score[0]), L + 27 + g.tw(us.name, 7, { bold: true }) + 5, 0.5, 11, C.gold, { display: true });
     g.rect(R - 9, 3, 5, 8, th.c1); g.rect(R - 9, 6, 5, 2, th.c2);
     g.label(th.name, R - 12, 3, 7, C.ink, { bold: true, align: 2 }); g.label(String(m.score[1]), R - 12 - g.tw(th.name, 7, { bold: true }) - 5, 0.5, 11, C.gold, { display: true, align: 2 });
-    const mins = Math.min(80, Math.floor(m.clock / 60)), secs = Math.floor(m.clock % 60);
-    g.label(`${m.half === 1 ? '1st' : '2nd'}  ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`, W / 2, 3, 7.5, C.ink, { align: 1, bold: true });
+    const halfTime = m.mode === 'banner' && m.banner.title === 'HALF TIME';
+    const seconds = Math.min(m.clock, m.half * 40 * 60), mins = Math.floor(seconds / 60), secs = Math.floor(seconds % 60);
+    g.label(halfTime ? 'HT  40:00' : `${m.done ? 'FT' : m.half === 1 ? '1st' : '2nd'}  ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`, W / 2, 3, 7.5, C.ink, { align: 1, bold: true });
   }
 
-  // Nothing sits over the pitch in open play. Before the ball is played there is the set-play button,
-  // and for the first few phases a reminder of what each thumb does.
+  // Keep the idle prompt out of open play and hide it as soon as aiming begins.
+  private restartHint(g: Gfx, text: string) {
+    if (HINTS || this.readyTime < 1.4 || this.bookOpen || this.paused) return;
+    const finger = this.touch('ball');
+    if (finger && this.now - finger.t0 < 1.4) return;
+    const w = Math.ceil(g.tw(text, 7.5, { bold: true })) + 14;
+    g.card((W - w) / 2, H - 18, w, 15, C.dark, 0.92);
+    g.label(text, W / 2, H - 15, 7.5, C.ink, { align: 1, bold: true });
+  }
+
   private drawControls(g: Gfx, p: AttackPlay) {
     // (the ball carrier's name and the phase count used to sit in the top bar; the team names are there now)
     if (p.state === 'counter') return;
@@ -882,6 +989,7 @@ export class MatchScene implements Scene {
       this.drawWind(g, this.left + 6, TOP + 16);
       if (a) { const ex = this.X(a.x), ey = this.Y(a.y); g.frame(ex - 7, ey - 4, 15, 9, C.gold); g.frame(ex - 4, ey - 2, 9, 5, C.ink); }
       this.miniMap(g, c, a);
+      this.restartHint(g, 'Kick to touch   On the right half, aim beyond a touchline.');
       if (!HINTS) return;
       g.rect(this.left, H - 19, this.vw, 19, C.dark, 0.62);
       g.label('Kick for touch: pull back to aim, let go to kick', W / 2, H - 17, 7, C.ink, { align: 1 });
@@ -889,6 +997,7 @@ export class MatchScene implements Scene {
       return;
     }
     if (p.koOnly) {
+      this.restartHint(g, 'Kick-off   Pull left on the right half. Kick at least 10 m.');
       if (!HINTS) return;
       g.rect(this.left, H - 19, this.vw, 19, C.dark, 0.62);
       g.label('Kick-off: pull back to aim, let go to kick. It cannot be passed', W / 2, H - 17, 7, C.ink, { align: 1 });
@@ -896,6 +1005,7 @@ export class MatchScene implements Scene {
       return;
     }
     if (p.state !== 'ready') return;
+    this.restartHint(g, 'Ball ready   Press on the left to run. Drag on the right to pass.');
     if (this.canCall(p)) {
       const r = this.playsRect();
       g.card(r[0], r[1], r[2], r[3], this.bookOpen ? C.gold : C.dark, 0.85);
@@ -922,6 +1032,7 @@ export class MatchScene implements Scene {
     const pw = 168, px = W / 2 - pw / 2, py = H - 31;
     g.card(px, py, pw, 28, C.dark, 0.74); g.rect(px + 1, py, pw - 2, 1, C.gold);
     if (t.done) g.label(t.result === 'perfect' ? 'Penalty!' : t.result === 'good' ? 'Won' : 'Lost', W / 2, py + 3, 7.5, t.result === 'miss' ? C.red : C.gold, { align: 1, bold: true });
+    else g.label('Tap when the marker hits green', W / 2, py + 2, 7.5, C.ink, { align: 1, bold: true });
     const bx = px + 8, bw = pw - 16, by = py + 14;
     g.rect(bx, by, bw, 8, C.panel);
     g.rect(bx + t.lo * bw, by, (t.hi - t.lo) * bw, 8, C.green);
@@ -944,14 +1055,14 @@ export class MatchScene implements Scene {
   // attacking line and our defensive line face each other and edge towards our line (on the left) as the
   // phases go by, until they lose the ball or score. The latest events are written underneath.
   private drawSim(g: Gfx) {
-    const m = this.m, s = m.sim!, th = this.them, us = m.us;
-    g.card(26, 18, 268, 150, C.dark, 0.95); g.rect(27, 18, 266, 2, th.c1);
-    g.label('Defence', W / 2, 23, 12, C.gold, { align: 1, display: true });
+    const m = this.m, s = m.sim, pending = m.defence, th = this.them, us = m.us;
+    g.card(6, 18, 308, 152, C.dark, 0.95); g.rect(7, 18, 306, 2, th.c1);
+    g.label(s?.read ?? 'Defence', W / 2, 22, s?.read ? 10 : 12, C.gold, { align: 1, display: true });
     // where the attack has got to: eases from one event's spot to the next, so the lines creep forward
-    const STEP = 0.8, f = m.simT / STEP, n = Math.min(s.lines.length, Math.floor(f) + 1);
-    const i1 = Math.min(s.track.length - 1, Math.floor(f)), i0 = Math.max(0, i1 - 1);
-    const e = i1 >= s.track.length - 1 && f >= s.track.length - 1 ? 1 : Math.min(1, f - Math.floor(f)), ease = e * e * (3 - 2 * e);
-    const ax = s.track.length ? s.track[i0] + (s.track[i1] - s.track[i0]) * (i1 === i0 ? 1 : ease) : 50;
+    const track = s?.track ?? [pending?.start.x ?? 50], f = m.simFrame, n = Math.min(track.length, Math.floor(f) + 1);
+    const i1 = n - 1, i0 = Math.max(0, i1 - 1);
+    const e = i1 === track.length - 1 ? 1 : f - Math.floor(f), ease = e * e * (3 - 2 * e);
+    const ax = track[i0] + (track[i1] - track[i0]) * ease;
     // the pitch: in-goals, try lines, 22s, halfway, touchlines
     const fw = 184, fh = Math.round(fw * FW / (FL + 2 * IG)), fx = W / 2 - fw / 2, fy = 37;
     const px = (x: number) => fx + (x + IG) / (FL + 2 * IG) * fw, py = (y: number) => fy + y / FW * fh;
@@ -964,40 +1075,66 @@ export class MatchScene implements Scene {
     // the posts, from above
     for (const x of [0, FL]) { g.rect(Math.round(px(x)) - 1, py(MID - POST * 1.6), 3, Math.max(2, py(MID + POST * 1.6) - py(MID - POST * 1.6)), '#FBF8EE'); }
     // the two lines: theirs with the ball, ours a few metres nearer our line. Men are small blocks in kit.
-    const scored = /TRY TO/.test(s.lines[n - 1] ?? '');
+    const scored = /TRY TO/.test(s?.lines[n - 1] ?? '');
     const dx = scored ? Math.min(3.5, ax + 1) : 3.5;
-    const men = 10, top = 4, bot = FW - 4;
+    const men = 10, top = 4, bot = FW - 4, spread = pending?.shape === 'tight' ? 0.55 : 1;
     for (let k = 0; k < men; k++) {
       const y = top + (bot - top) * k / (men - 1), wob = Math.sin(this.now * 7 + k * 1.7) * 0.4;
-      const ay = py(y + wob), dy = py(y + 1.2 - wob);
+      const ay = py(MID + (y - MID) * spread + wob), dy = py(y + 1.2 - wob);
       const stag = Math.abs(k - men / 2 + 0.5) * 0.35; // a shallow arrowhead: the middle of each line leads
       g.rect(Math.round(px(ax - dx - 0.6 + stag)) - 1, dy - 2, 3, 4, us.c1); g.rect(Math.round(px(ax - dx - 0.6 + stag)) - 1, dy, 3, 1, us.c2);
       g.rect(Math.round(px(ax + 0.6 + stag)) - 1, ay - 2, 3, 4, th.c1); g.rect(Math.round(px(ax + 0.6 + stag)) - 1, ay, 3, 1, th.c2);
     }
     // the ball, moving along their line as they work it from side to side
-    const by = MID + Math.sin(this.now * 1.3) * (FW / 2 - 8);
+    const by = MID + Math.sin(this.now * 1.3) * (pending?.shape === 'tight' ? 9 : FW / 2 - 8);
     g.rect(Math.round(px(ax + 0.2)) - 1, py(by) - 1, 3, 2, '#F4E3B8'); g.frame(Math.round(px(ax + 0.2)) - 2, py(by) - 2, 5, 4, C.dark);
     g.label(`${tc(us.name)} line`, fx, fy + fh + 3, 6.5, C.dim); g.label(`${tc(th.name)} attacking`, fx + fw, fy + fh + 3, 6.5, C.dim, { align: 2 });
+    if (pending) {
+      const call = (r: Rect, title: string, job: string) => {
+        const [x, y, w, h] = r, hot = this.game.ptr.down && inRect(this.game.ptr, r);
+        g.card(x, y, w, h, hot ? C.gold : C.panel2);
+        g.label(title, x + w / 2, y + 5, 10, hot ? C.dark : C.ink, { align: 1, bold: true });
+        g.label(job, x + w / 2, y + 19, 7, hot ? C.dark : C.ink, { align: 1 });
+      };
+      call(RUSH, 'Rush', 'Press inside');
+      call(DRIFT, 'Drift', 'Cover wide');
+      g.label(pending.shape === 'tight' ? 'Forwards bunched tight' : 'Backs spread wide', W / 2, 137, 9, C.ink, { align: 1, bold: true });
+      g.rect(fx, 151, fw, 2, C.panel);
+      g.rect(fx, 151, fw * (1 - m.simT / DEFENCE_WINDOW), 2, C.gold);
+      g.label('Tap the pitch to skip', W / 2, 158, 7, C.dim, { align: 1 });
+      return;
+    }
+    if (!s) return;
     // the last two things that happened
     const first = Math.max(0, n - 2);
     for (let i = first; i < n; i++) {
-      const hot = /TRY|GOAL|3 POINTS|CONVERTED$/.test(s.lines[i]) && !/MISS/.test(s.lines[i]);
-      const good = s.lines[i].includes(us.name.toUpperCase()) && !/TRY TO|PENALISED/.test(s.lines[i]);
-      g.label(tc(s.lines[i]), W / 2, fy + fh + 13 + (i - first) * 11, i === n - 1 ? 9 : 7.5, hot ? C.red : good ? C.gold : i === n - 1 ? C.ink : C.dim, { align: 1, bold: i === n - 1 });
+      const hot = /TRY TO|GOAL|3 POINTS|KICK 3$|CONVERTED$/.test(s.lines[i]) && !/MISS/.test(s.lines[i]);
+      const good = /^(TURNOVER!|KNOCK ON!|PENALTY TO)|LINEOUT$|FIELD IT$|RESTART$/.test(s.lines[i]);
+      const line = s.lines[i].toLowerCase().replace('after 1 phases', 'after 1 phase').split(us.name.toLowerCase()).join(us.name)
+        .split(th.name.toLowerCase()).join(th.name).replace(/(^|[.!] )[a-z]/g, w => w.toUpperCase());
+      const bold = i === n - 1, size = bold ? 9 : 7.5;
+      g.label(line, W / 2, fy + fh + 13 + (i - first) * 11, size * Math.min(1, 294 / g.tw(line, size, { bold })),
+        hot ? C.red : good ? C.gold : bold ? C.ink : C.dim, { align: 1, bold });
     }
     g.label('Tap to skip', W / 2, 159, 6.5, C.dim, { align: 1 });
   }
 
   private drawFullTime(g: Gfx) {
     const m = this.m, won = m.score[0] > m.score[1], drew = m.score[0] === m.score[1];
-    g.card(46, 20, 228, 146, C.dark, 0.95); g.rect(47, 20, 226, 2, C.gold);
+    g.card(25, 20, 270, 146, C.dark, 0.96); g.rect(26, 20, 268, 2, C.gold);
     g.label('Full time', W / 2, 27, 9, C.dim, { align: 1, bold: true });
     g.label(won ? 'You win!' : drew ? 'Draw' : 'Defeat', W / 2, 38, 16, won ? C.gold : drew ? C.ink : C.red, { align: 1, display: true });
-    g.label(`${m.us.name}  ${m.score[0]} - ${m.score[1]}  ${this.them.name}`, W / 2, 60, 20, C.ink, { align: 1, display: true });
-    if (m.note) g.label(m.note, W / 2, 86, 8, C.gold, { align: 1 });
+    scoreLine(g, m.us.name, m.score[0], m.score[1], this.them.name, 60);
+    if (m.note) g.label(`${m.note} (simulated)`, W / 2, 86, 8, C.gold, { align: 1 });
     g.label(`Tries ${m.tries[0]} - ${m.tries[1]}`, W / 2, 98, 9, C.ink, { align: 1, bold: true });
-    g.label(`${Math.round(m.stats.metres)} metres made   ${m.stats.breaks} tacklers beaten   ${m.stats.passes} passes`, W / 2, 112, 7.5, C.dim, { align: 1 });
-    if (button(this.game, g, 100, 134, 120, 24, 'Continue', { primary: true, size: 10 })) this.onDone(m.result());
+    const { metres, breaks, passes } = m.stats;
+    const stats = `${Math.round(metres)} m gained   ${breaks} ${breaks === 1 ? 'tackler' : 'tacklers'} beaten   ${passes} ${passes === 1 ? 'pass' : 'passes'}`;
+    g.label(stats, W / 2, 112, 7.5, C.dim, { align: 1 });
+    if (this.resultSaved === false && this.saveResult) {
+      g.label('Result not saved on this device', W / 2, 122, 7.5, C.gold, { align: 1, bold: true });
+      if (button(this.game, g, 42, 134, 114, 24, 'Retry save', { primary: true, size: 10 })) this.resultSaved = this.saveResult(m.result());
+      if (button(this.game, g, 164, 134, 114, 24, 'Continue unsaved', { size: 9 })) this.onDone(m.result());
+    } else if (button(this.game, g, 100, 134, 120, 24, 'Continue', { primary: true, size: 10 })) this.onDone(m.result());
   }
 
   // ---- kicks at goal, on the pitch: the same pull-back, into the wind, with their man coming ----
@@ -1055,9 +1192,8 @@ export class MatchScene implements Scene {
     } else drawMatchBall(g, fx + 3 * sc, fy - 1, sc);
 
     this.drawWind(g, this.left + 6, TOP + 16);
-    const dist = Math.round(Math.hypot(FL - k.from.x, MID - k.from.y));
-    void dist;
     if (k.phase !== 'wait' && k.phase !== 'aim') return;
+    this.restartHint(g, conv ? 'Conversion   Pull left to aim. The charge starts on contact.' : 'Penalty goal   Pull left to aim between the posts. Release to kick.');
     const t = this.touch('ball'), a0 = t ? this.aimOf(t) : null, a = a0 ? m.aimGoal(a0.ax, a0.ay, a0.power) : null;
     if (t) { g.frame(t.x0 - 4, t.y0 - 4, 9, 9, C.ink); g.rect(t.x - 2, t.y - 2, 5, 5, C.gold, 0.8); }
     if (a) {

@@ -153,6 +153,11 @@ export class TrainingScene implements Scene {
   }
 
   onEv(e: PEv) {
+    if (e.t === 'cancel') {
+      if (e.id === this.scrub) this.scrub = -1;
+      else { this.drag = null; this.turning = null; this.tap0 = null; }
+      return;
+    }
     if (this.locked) return;
     const board: Rect = [BX, BY, BW, BH];
     // the time slider

@@ -4,7 +4,7 @@ import { isMuted, setMuted } from '../engine/audio';
 import { APP_VERSION } from '../version';
 import { SET_PLAYS_ENABLED } from '../plays';
 import { COMP_NAMES, IDENTITY_VERSION, TEAMS, WC_POOLS, applyIdentities } from '../data/teams';
-import type { Career, Comp, Team } from '../career/types';
+import type { Career, Comp, Fixture, MatchResult, Team } from '../career/types';
 import { MAX_CAREERS, careerCards, careerIds, compTitle, deleteCareer, loadCareer, position, saveCareer, seasonNo, type CareerCard } from '../career/saves';
 import { kitOf, matchKits } from './kits';
 import { fictionalName, genPlayer, ovr, salaryFor, stars, teamRatings } from '../career/players';
@@ -16,7 +16,7 @@ import {
   startNextYear, upgrade, userFixture,
 } from '../career/career';
 import { sideFromTeam } from '../match/side';
-import { C, PITCH, button, drawMatchBall, drawPlayer, drawTrophy, inRect, tc, topBar, type Kit, type Rect } from './ui';
+import { C, PITCH, button, scoreLine, drawMatchBall, drawPlayer, drawTrophy, inRect, tc, topBar, type Kit, type Rect } from './ui';
 import { MatchScene } from './matchscene';
 import { SquadScene } from './squad';
 import { TrainingScene } from './training';
@@ -76,7 +76,7 @@ export function route(game: Game): Scene {
 
 // After a round: the credits it paid, shown once, and then on to wherever the career goes next.
 function afterRound(game: Game): Scene {
-  const c = game.career!, next = () => (c.stage === 'season' || c.stage === 'worldcup' ? new MatchCentreScene(game) : route(game));
+  const c = game.career!, next = () => (c.stage === 'season' || c.stage === 'worldcup' ? new MatchCentreScene(game, true) : route(game));
   if (inWorldCup(c)) { c.lastEarn = null; return next(); } // no credits at a World Cup
   return c.lastEarn ? new EarnScene(game, next) : next();
 }
@@ -277,7 +277,7 @@ export class MyCareerScene implements Scene {
       g.label(`${c.year}  /  POOL ${'ABCDEF'[pool]}`, 16, 47, 7, C.gold, { bold: true });
       g.label(team.name.toUpperCase(), 16, 59, 14, C.ink, { display: true });
       g.label(`Won ${c.record.w}     Drawn ${c.record.d}     Lost ${c.record.l}`, 16, 82, 8, C.ink);
-      g.label(`Pool position   ${ordinal(position(c)).toLowerCase()}`, 16, 97, 8, C.dim);
+      g.label(comp.table[uid]?.p ? `Pool position   ${ordinal(position(c)).toLowerCase()}` : 'Pool play has yet to start', 16, 97, 8, C.dim);
       const status = comp.done ? `Champions: ${c.teams[comp.champion].name}`
         : f ? `${f.stage ? stageName(f.stage) : 'Next match'}: ${next}` : 'Eliminated';
       g.label(status, 16, 116, 9, C.gold, { bold: true });
@@ -363,10 +363,64 @@ export class TeamSelectScene implements Scene {
 // Keep the existing developer shortcut pointing to the nation picker.
 export class CompetitionScene extends TeamSelectScene {}
 
+// On a failed write the fixture is already settled in memory. A retry only persists it.
+function settleFixture(game: Game, c: Career, fixture: Fixture, result?: MatchResult): boolean {
+  if (game.career !== c) return false;
+  if (!fixture.played) {
+    if (userFixture(c) !== fixture) return false;
+    finishRound(c, result);
+    if (inWorldCup(c)) c.lastEarn = null;
+  }
+  return saveCareer(game.store, c);
+}
+
+// An explicit choice, away from the original button, prevents an accidental double tap.
+class SimulationScene implements Scene {
+  private saved?: boolean;
+  private confirmedAt = 0;
+  constructor(private game: Game, private c: Career, private fixture: Fixture) {}
+  update() {}
+  draw(g: Gfx) {
+    const { game, c, fixture: f } = this;
+    const uid = activeTeamId(c), home = f.h === uid, us = c.teams[uid], them = c.teams[home ? f.a : f.h];
+    const comp = activeComp(c);
+    g.rect(g.left, 0, g.vw, H, C.bg);
+    g.card(25, 16, 270, 151, C.dark);
+    g.rect(26, 16, 268, 2, C.gold);
+    if (this.saved === undefined) {
+      g.label('Simulate this match?', W / 2, 30, 15, C.gold, { align: 1, display: true });
+      g.label(`${tc(us.name)} v ${tc(them.name)}`, W / 2, 58, 11, C.ink, { align: 1, bold: true });
+      g.label(f.stage ? stageName(f.stage) : `Round ${comp.r + 1}`, W / 2, 76, 8, C.dim, { align: 1 });
+      g.label('This counts towards your record and cannot be undone.', W / 2, 94, 8, C.dim, { align: 1 });
+      if (button(game, g, 41, 119, 114, 29, 'Simulate', { primary: true, size: 10 })) {
+        this.confirmedAt = game.time;
+        this.saved = settleFixture(game, c, f);
+      } else if (button(game, g, 165, 119, 114, 29, 'Cancel', { size: 10 })) game.go(new MatchCentreScene(game));
+      return;
+    }
+    // Keep a second press on Simulate from immediately closing the result.
+    if (game.time - this.confirmedAt < 0.28 && game.tap && inRect(game.tap, [41, 119, 114, 29])) game.tap = null;
+    const a = home ? f.hs : f.as, b = home ? f.as : f.hs, next = userFixture(c);
+    g.label('Simulated result', W / 2, 24, 9, C.dim, { align: 1, bold: true });
+    g.label(a > b ? 'You win!' : a === b ? 'Draw' : 'Defeat', W / 2, 38, 15, a < b ? C.red : C.gold, { align: 1, display: true });
+    scoreLine(g, tc(us.name), a, b, tc(them.name), 60);
+    g.label(`Tries ${home ? f.ht : f.at} - ${home ? f.at : f.ht}`, W / 2, 85, 8, C.dim, { align: 1 });
+    const line = comp.done ? `Champions   ${tc(c.teams[comp.champion].name)}`
+      : next ? `${next.stage ? stageName(next.stage) : 'Up next'}   v   ${tc(c.teams[next.h === uid ? next.a : next.h].name)}`
+      : inWorldCup(c) ? 'Eliminated' : 'Round complete';
+    g.label(line, W / 2, 101, 9, C.gold, { align: 1, bold: true });
+    if (!this.saved) {
+      g.label('Result not saved on this device', W / 2, 116, 7.5, C.gold, { align: 1, bold: true });
+      if (button(game, g, 42, 130, 114, 26, 'Retry save', { primary: true, size: 10 })) this.saved = settleFixture(game, c, f);
+      if (button(game, g, 164, 130, 114, 26, 'Continue unsaved', { size: 9 })) game.go(afterRound(game));
+    } else if (button(game, g, 100, 130, 120, 26, 'Continue', { primary: true, size: 10 })) game.go(afterRound(game));
+  }
+}
+
 // The next game, and the one big button that plays it.
 export class MatchCentreScene implements Scene {
   private t = 0;
-  constructor(private game: Game) {}
+  constructor(private game: Game, private fromResult = false) {}
   update(dt: number) { this.t += dt; }
   private side(g: Gfx, x: number, t: Team, kit: Kit, tag: string, face: number) {
     // each side gets a block of its own colour, its kit, and a player in it
@@ -374,15 +428,17 @@ export class MatchCentreScene implements Scene {
     kitBadge(g, x - 46 * face - 9, CONTENT_Y + 24, kit, 18, 26);
     drawPlayer(g, x + 30 * face, CONTENT_Y + 50, kit, t.roster[5]?.skin ?? 1, 'stand', 0, face);
     g.label(tc(t.name), x, CONTENT_Y + 54, t.name.length > 13 ? 8.5 : 11, C.ink, { align: 1, display: true });
-    pips(g, x - 17, CONTENT_Y + 74, stars(teamRatings(t).ovr));
-    g.label(tag, x, CONTENT_Y + 82, 6.5, C.dim, { align: 1 });
+    pips(g, x - 48, CONTENT_Y + 73, stars(teamRatings(t).ovr));
+    g.label(tag, x + 21, CONTENT_Y + 72, 6.5, C.dim, { align: 1 });
   }
   draw(g: Gfx) {
     const game = this.game;
+    // A double tap on Continue must not kick off or leave the next fixture.
+    if (this.fromResult && this.t < 0.28 && game.tap && inRect(game.tap, [100, 130, 120, 28])) game.tap = null;
     if (chrome(game, g, 2)) return;
     const c = game.career!, uid = activeTeamId(c) || c.teamId, team = c.teams[uid], comp = activeComp(c), f = userFixture(c);
     const gi = comp.groups.findIndex(gr => gr.includes(uid));
-    const pos = gi >= 0 ? standings(comp, gi).findIndex(s => s.id === uid) + 1 : 0;
+    const pos = gi >= 0 && comp.table[uid]?.p ? standings(comp, gi).findIndex(s => s.id === uid) + 1 : 0;
     const round = f ? (f.stage ? stageName(f.stage) : `Round ${comp.r + 1} of ${leagueRounds(comp)}`) : comp.done ? 'Complete' : 'No game this week';
     g.card(8, CONTENT_Y, 304, 92, C.panel);
     // a strip of pitch across the card, with the halfway line down the middle
@@ -393,24 +449,22 @@ export class MatchCentreScene implements Scene {
     if (f) {
       const home = f.h === uid, opp = c.teams[home ? f.a : f.h];
       const kits = matchKits(team, !!c.away, opp);
-      this.side(g, 78, team, kits.us, f.stage ? 'Knockout' : home ? 'At home' : `Away at ${tc(opp.name)}`, 1);
-      this.side(g, 242, opp, kits.them, kits.changed ? 'In their change kit' : home ? 'Visitors' : 'At home', -1);
+      this.side(g, 78, team, kits.us, f.stage ? 'Knockout' : home ? 'At home' : 'Away', 1);
+      this.side(g, 242, opp, kits.them, kits.changed ? 'Change kit' : home ? 'Visitors' : 'At home', -1);
       // home or away jersey: tap to change, and the player beside it changes with it
       if (button(game, g, 82, CONTENT_Y + 18, 50, 10, c.away ? 'Kit: away' : 'Kit: home', { col: C.dark, size: 6 })) { c.away = !c.away; saveGame(game); }
       g.card(W / 2 - 11, CONTENT_Y + 33, 22, 18, C.dark); g.label('v', W / 2, CONTENT_Y + 34, 13, C.gold, { align: 1, display: true });
-      g.label(record, W / 2, CONTENT_Y + 82, 6.5, C.dim, { align: 1 });
+      g.label(record, W / 2, CONTENT_Y + 82, 7, C.ink, { align: 1 });
       const pulse = 0.5 + 0.5 * Math.sin(this.t * 4);
       g.card(6, 134, 204, 40, C.gold, 0.25 + 0.2 * pulse);
       if (button(game, g, 8, 136, 200, 36, 'KICK OFF', { primary: true, size: 16 })) {
         const us = { ...sideFromTeam(team, c.morale), ...kits.us }, them = { ...sideFromTeam(opp, 60, easeOf(c)), ...kits.them };
-        game.go(new MatchScene(game, us, them, f.stage !== '', (c.rngS ^ (c.year * 7919 + comp.r * 104729)) >>> 0, res => {
-          finishRound(c, res); saveGame(game);
-          game.go(afterRound(game));
-        }));
+        game.go(new MatchScene(game, us, them, f.stage !== '', (c.rngS ^ (c.year * 7919 + comp.r * 104729)) >>> 0,
+          () => game.go(afterRound(game)), undefined, result => settleFixture(game, c, f, result)));
         return;
       }
       drawMatchBall(g, 30, 154, 2);
-      if (button(game, g, 214, 136, 98, 36, 'SIM GAME', { size: 10 })) { finishRound(c); saveGame(game); game.go(afterRound(game)); return; }
+      if (button(game, g, 214, 136, 98, 36, 'SIM GAME', { size: 10 })) { game.go(new SimulationScene(game, c, f)); return; }
     } else {
       const champ = comp.done && comp.champion === uid;
       const msg = comp.done ? `${tc(comp.name)} won by ${tc(c.teams[comp.champion].name)}`

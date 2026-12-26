@@ -1,5 +1,5 @@
 import { Gfx } from './engine/gfx';
-import { Game, type Store } from './engine/game';
+import { Game, type PEv, type Store } from './engine/game';
 import { resumeAudio, suspendAudio, unlockAudio } from './engine/audio';
 import { MyCareerScene, TitleScene, route, saveGame } from './ui/menus';
 import { MatchScene } from './ui/matchscene';
@@ -62,7 +62,7 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 250));
 window.visualViewport?.addEventListener('resize', resize);
 resize();
 
-function send(t: 'down' | 'move' | 'up', e: PointerEvent) {
+function send(t: PEv['t'], e: PointerEvent) {
   const cx = rot ? e.clientY - ay : e.clientX - ax, cy = rot ? ax + aw - e.clientX : e.clientY - ay;
   const g = game.g;
   game.push({ t, id: e.pointerId, x: (cx * dpr - g.ox) / g.s, y: (cy * dpr - g.oy) / g.s, ts: e.timeStamp / 1000 });
@@ -93,7 +93,7 @@ canvas.addEventListener('pointermove', e => {
   if (all.length > 1) for (const c of all) send('move', c); else send('move', e);
 });
 canvas.addEventListener('pointerup', e => { e.preventDefault(); send('up', e); goFull(); });
-canvas.addEventListener('pointercancel', e => send('up', e));
+canvas.addEventListener('pointercancel', e => send('cancel', e));
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 // Stop the page itself reacting to touches: no scrolling, pull-to-refresh, pinch or double-tap zoom.
 for (const ev of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'dblclick', 'selectstart']) {
