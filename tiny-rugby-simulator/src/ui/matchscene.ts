@@ -8,6 +8,8 @@ import { AttackPlay, FL, FW, IG, MID, POST, type Aim } from '../match/attack';
 import { DEFENCE_WINDOW, LO_FLY, LO_NAMES, LO_OVER, LO_STRAIGHT, LO_TAP, LO_ZONES, Match, RUCK_INTRO, type Side } from '../match/match';
 import { where } from '../match/oppsim';
 import type { MatchResult } from '../career/types';
+import { cupStage, cupNext, drawCup, NIGHT, SUN, MINT, SEA } from './cupart';
+import { drawFlag } from './cupflags';
 import { C, PITCH, scoreLine, button, colourDist, drawBall, drawMatchBall, drawPlayer, inRect, tc, type Rect, type SpritePose } from './ui';
 
 // The pitch is far bigger than the screen: the camera follows the ball along it and across it.
@@ -58,6 +60,7 @@ export class MatchScene implements Scene {
   // tutorial: this is the player's first match, so the controls are explained. intro: the opening card is up.
   private tutorial = false; private intro = false;
   private resultSaved?: boolean;
+  private readonly stage: string;
   // The pause button (top-left of the scoreboard) stops everything until Resume is pressed.
   private paused = false;
   private showingControls = false;
@@ -67,6 +70,7 @@ export class MatchScene implements Scene {
 
   constructor(private game: Game, us: Side, them: Side, knockout: boolean, seed: number, private onDone: (r: MatchResult) => void,
     private sandbox?: Sandbox, private saveResult?: (r: MatchResult) => boolean) {
+    this.stage = !sandbox && game.career?.mode === 'cup' ? cupStage(game.career) : '';
     // Swap the away kit if the two jerseys are too alike.
     this.them = them;
     if (colourDist(us.c1, them.c1) < 170) {
@@ -463,6 +467,12 @@ export class MatchScene implements Scene {
       case 'banner': {
         const b = m.banner;
         g.rect(L, 64, VW, 46, C.dark, 0.86); g.rect(L, 64, VW, 1, C.gold); g.rect(L, 109, VW, 1, C.gold);
+        if (this.stage && (m.clock < 2 || b.title === 'HALF TIME')) {
+          g.card(77, 45, 166, 19, NIGHT);
+          drawCup(g, 90, 46, 17);
+          g.label('WORLD CHAMPIONSHIP', 162, 49, 9, SUN, { align: 1, bold: true });
+          g.rect(228, 52, 7, 2, MINT);
+        }
         g.label(b.title, W / 2, b.sub ? 70 : 77, b.title.length > 18 ? 15 : 20, C.gold, { align: 1, display: true });
         if (b.sub) g.label(b.sub, W / 2, 94, 9, C.ink, { align: 1 });
         break;
@@ -593,14 +603,25 @@ export class MatchScene implements Scene {
     const X = (x: number) => this.X(x), sx = this.sx, L = this.left, VW = this.vw, us = this.m.us, th = this.them;
     const cols = [us.c1, C.ink, th.c1, C.dark];
     const Bt = Tp + fh; // the near touchline
+    // Keep tournament hoardings outside the playing area.
+    const boards = (y: number, offset: number) => {
+      for (let i = -1; i < 12; i++) {
+        const x = X(i * 10) + 1, w = 10 * sx - 2;
+        if (x > L + VW || x + w < L) continue;
+        if (this.stage && i % 2 === 0 && w >= 64) {
+          g.rect(x, y, w, 6, NIGHT);
+          g.label('WORLD CHAMPIONSHIP', x + w / 2, y + 0.2, 5, MINT, { align: 1, bold: true });
+        } else g.rect(x, y, w, 6, cols[(i + offset) % 4], 0.9);
+      }
+    };
     // far side: tiered stands full of people, rising to the top of the screen
     this.stand(g, Tp - 14, -1);
     g.rect(L, Tp - 14, VW, 3, '#8b969c'); g.rect(L, Tp - 12, VW, 1, '#5d676d');                  // the walkway in front of the stand
-    for (let i = -1; i < 12; i++) g.rect(X(i * 10) + 1, Tp - 11, 10 * sx - 2, 6, cols[(i + 4) % 4], 0.9);
+    boards(Tp - 11, 4);
     g.rect(L, Tp - 5, VW, 5, PITCH.edge);
     // near side: the run-off, then boards
     g.rect(L, Bt, VW, 40, PITCH.edge);
-    for (let i = -1; i < 12; i++) g.rect(X(i * 10) + 1, Bt + 27, 10 * sx - 2, 6, cols[(i + 6) % 4], 0.9);
+    boards(Bt + 27, 6);
     g.rect(L, Bt + 33, VW, 3, '#8b969c');
     this.stand(g, Bt + 36, 1);                                                                       // the near stand, below the boards
     // behind each dead-ball line: a run-off, boards, then an end stand
@@ -952,14 +973,31 @@ export class MatchScene implements Scene {
     g.rect(L, 0, this.vw, TOP, C.dark);
     // the pause button: two bars, at the very left of the scoreboard
     if (this.canPause()) { g.rect(L + 5, 3, 2, 8, C.ink, 0.9); g.rect(L + 9, 3, 2, 8, C.ink, 0.9); g.rect(L + 15, 2, 1, 10, C.ink, 0.25); }
-    g.rect(L + 19, 3, 5, 8, us.c1); g.rect(L + 19, 6, 5, 2, us.c2);
-    // team names, never the three-letter codes
-    g.label(us.name, L + 27, 3, 7, C.ink, { bold: true }); g.label(String(m.score[0]), L + 27 + g.tw(us.name, 7, { bold: true }) + 5, 0.5, 11, C.gold, { display: true });
-    g.rect(R - 9, 3, 5, 8, th.c1); g.rect(R - 9, 6, 5, 2, th.c2);
-    g.label(th.name, R - 12, 3, 7, C.ink, { bold: true, align: 2 }); g.label(String(m.score[1]), R - 12 - g.tw(th.name, 7, { bold: true }) - 5, 0.5, 11, C.gold, { display: true, align: 2 });
+    const homeX = L + (this.stage ? 37 : 27), awayX = R - (this.stage ? 23 : 12);
+    if (this.stage) {
+      drawFlag(g, us.id, L + 18, 3, 12, 8);
+      drawFlag(g, th.id, R - 15, 3, 12, 8);
+    }
+    for (const [x, team] of [[homeX - 6, us], [awayX + 2, th]] as const) {
+      g.rect(x, 3, 4, 8, team.c1); g.rect(x, 6, 4, 2, team.c2);
+    }
+    const label = (name: string, x: number, points: number, dir: 1 | -1) => {
+      const text = String(points), align = dir === 1 ? 0 : 2;
+      const room = Math.abs(W / 2 - x) - (this.stage ? 52 : 23) - g.tw(text, 11, { display: true }) - 6;
+      const size = Math.min(7, 7 * room / Math.max(1, g.tw(name, 7, { bold: true })));
+      g.label(name, x, 3, size, C.ink, { align, bold: true });
+      g.label(text, x + dir * (g.tw(name, size, { bold: true }) + 5), 0.5, 11, C.gold, { display: true, align });
+    };
+    label(us.name, homeX, m.score[0], 1); label(th.name, awayX, m.score[1], -1);
+    if (this.stage) {
+      g.rect(110, 0, 100, TOP, NIGHT);
+      drawCup(g, 155, 1, 12);
+      g.label(this.stage, 184, 3, 6.8, MINT, { align: 1, bold: true });
+      g.rect(110, TOP - 1, 100, 1, MINT, 0.7);
+    }
     const halfTime = m.mode === 'banner' && m.banner.title === 'HALF TIME';
     const seconds = Math.min(m.clock, m.half * 40 * 60), mins = Math.floor(seconds / 60), secs = Math.floor(seconds % 60);
-    g.label(halfTime ? 'HT  40:00' : `${m.done ? 'FT' : m.half === 1 ? '1st' : '2nd'}  ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`, W / 2, 3, 7.5, C.ink, { align: 1, bold: true });
+    g.label(halfTime ? 'HT  40:00' : `${m.done ? 'FT' : m.half === 1 ? '1st' : '2nd'}  ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`, this.stage ? 130 : W / 2, 3, 7.5, C.ink, { align: 1, bold: true });
   }
 
   // Keep the idle prompt out of open play and hide it as soon as aiming begins.
@@ -1122,10 +1160,17 @@ export class MatchScene implements Scene {
   private drawFullTime(g: Gfx) {
     const m = this.m, won = m.score[0] > m.score[1], drew = m.score[0] === m.score[1];
     g.card(25, 20, 270, 146, C.dark, 0.96); g.rect(26, 20, 268, 2, C.gold);
+    if (this.stage) {
+      drawCup(g, 47, 24, 27);
+      g.label(this.stage, 68, 29, 7.5, MINT, { bold: true });
+      drawFlag(g, m.us.id, 240, 28, 16, 11);
+      drawFlag(g, this.them.id, 263, 28, 16, 11);
+    }
     g.label('Full time', W / 2, 27, 9, C.dim, { align: 1, bold: true });
     g.label(won ? 'You win!' : drew ? 'Draw' : 'Defeat', W / 2, 38, 16, won ? C.gold : drew ? C.ink : C.red, { align: 1, display: true });
     scoreLine(g, m.us.name, m.score[0], m.score[1], this.them.name, 60);
     if (m.note) g.label(`${m.note} (simulated)`, W / 2, 86, 8, C.gold, { align: 1 });
+    else if (this.stage && this.game.career) g.label(cupNext(this.game.career), W / 2, 86, 8, SUN, { align: 1, bold: true });
     g.label(`Tries ${m.tries[0]} - ${m.tries[1]}`, W / 2, 98, 9, C.ink, { align: 1, bold: true });
     const { metres, breaks, passes } = m.stats;
     const stats = `${Math.round(metres)} m gained   ${breaks} ${breaks === 1 ? 'tackler' : 'tacklers'} beaten   ${passes} ${passes === 1 ? 'pass' : 'passes'}`;

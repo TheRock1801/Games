@@ -20,6 +20,9 @@ import { C, PITCH, button, scoreLine, drawMatchBall, drawPlayer, drawTrophy, inR
 import { MatchScene } from './matchscene';
 import { SquadScene } from './squad';
 import { TrainingScene } from './training';
+import { drawFlag } from './cupflags';
+import { CupMapScene } from './cupmap';
+import { MINT, SUN, NIGHT, SEA, drawCup, cupStage, cupPath, cupFinal, cupNext } from './cupart';
 
 // Every career has its own save slot; saving one never touches another.
 export function saveGame(game: Game) { if (game.career) saveCareer(game.store, game.career); }
@@ -105,11 +108,15 @@ export function chrome(game: Game, g: Gfx, active: number): boolean {
   const c = game.career!, team = c.teams[activeTeamId(c) || c.teamId];
   g.rect(g.left, 0, g.vw, H, C.bg);
   g.rect(g.left, 0, g.vw, 19, C.dark);
-  kitBadge(g, 6, 3, team, 9, 13);
-  g.label(tc(team.name), 20, 3.5, 11, C.ink, { display: true });
+  if (c.mode === 'cup') drawFlag(g, team.id, 6, 4, 16, 11);
+  else kitBadge(g, 6, 3, team, 9, 13);
+  g.label(tc(team.name), c.mode === 'cup' ? 27 : 20, 3.5, 11, C.ink, { display: true });
   // At a World Cup the squad is fixed: no credits shown and no Open Market tab
   const wc = inWorldCup(c), tabs = wc ? ['Tournament', 'Squad', 'Match Centre', 'Fixtures & Results'] : TABS;
-  g.label(wc ? 'WORLD CHAMPIONSHIP' : `Credits: ${c.credits}`, W - 8, 5, 8.5, C.gold, { align: 2, bold: true });
+  if (wc) {
+    drawCup(g, 175, 2, 15);
+    g.label(`WORLD CHAMPIONSHIP   ${c.year}`, W - 8, 4.5, 8, SUN, { align: 2, bold: true });
+  } else g.label(`Credits: ${c.credits}`, W - 8, 5, 8.5, C.gold, { align: 2, bold: true });
   const tw = W / tabs.length;
   g.rect(g.left, 19, g.vw, 15, C.panel);
   for (let i = 0; i < tabs.length; i++) {
@@ -144,7 +151,7 @@ export class TitleScene implements Scene {
     const xU = x + (upper ? carr : sup), xL = x + (upper ? sup : carr);
     const passing = tau >= tp && tau < tp + 0.22;
     drawPlayer(g, x - 80, 110, { c1: C.red, c2: C.ink }, 2, 'run', t * 9 + 1, 1);       // the chaser, never quite there
-    drawPlayer(g, x - 46, 93, kit, 0, 'run', t * 9 + 3, 1);                              // wider support, both sides
+    drawPlayer(g, x - 46, 102, kit, 0, 'run', t * 9 + 3, 1);                              // wider support, both sides
     drawPlayer(g, xU, yU, kit, 1, upper && passing ? 'pass' : 'run', t * (upper ? 9 : 8 + 3 * ease(tau / HALF)), 1);
     drawPlayer(g, xL, yL, kit, 3, !upper && passing ? 'pass' : 'run', t * (upper ? 8 + 3 * ease(tau / HALF) : 9) + 2, 1);
     drawPlayer(g, x - 52, 126, kit, 2, 'run', t * 9 + 1, 1);
@@ -155,16 +162,28 @@ export class TitleScene implements Scene {
       const fl = (tau - tp) / FLY, from = x - V * (tau - tp), to = x + V * (HALF - tau) - CATCH;
       drawMatchBall(g, from + (to - from) * fl + 4, cy + (sy - cy) * fl - 7 - Math.sin(fl * Math.PI) * 4);
     }
-    // The title: RUGBY, huge, heavy and square with a hard shadow like a painted sign. "Tiny" and "simulator"
-    // are small blocky pixel words laid over its top-left and bottom-right corners.
-    for (const dx of [-1.2, 0, 1.2]) g.label('RUGBY', W / 2 + dx + 3, 11, 66, C.dark, { align: 1, display: true });
-    for (const dx of [-1.2, 0, 1.2]) g.label('RUGBY', W / 2 + dx, 8, 66, C.gold, { align: 1, display: true });
-    const blocky = (s: string, x: number, y: number, sc: number, align: 0 | 2) => {
-      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [2, 2]]) g.pix(s, x + ox, y + oy, C.dark, sc, align);
-      g.pix(s, x, y, C.ink, sc, align);
-    };
-    blocky('TINY', W / 2 - 104, 7, 3, 0);
-    blocky('SIMULATOR', W / 2 + 108, 62, 3, 2);
+    // The opening draw. All 24 flags sit in their six pool groups above the action.
+    g.rect(g.left, 0, g.vw, 84, NIGHT);
+    for (let i = 0; i < 16; i++) {
+      const w = 44 - Math.abs(8 - i) * 3;
+      g.rect(52 - w, i * 4, w * 2, 4, SEA, 0.8);
+    }
+    for (const [x, y] of [[25, 17], [74, 7], [82, 48], [34, 50]]) {
+      const glow = 0.6 + Math.sin(t * 3 + x) * 0.35;
+      g.rect(x - 2, y, 5, 1, SUN, glow); g.rect(x, y - 2, 1, 5, SUN, glow);
+    }
+    drawCup(g, 52, 3, 59);
+    g.pix('TINY', 107, 7, MINT, 2);
+    g.label('WORLD CHAMPIONSHIP', 294, 5, 10, C.ink, { align: 2, bold: true });
+    g.rect(143, 11, 35, 1, MINT, 0.5);
+    const wordSize = Math.min(49, 49 * 194 / Math.max(1, g.tw('RUGBY', 49, { display: true })));
+    g.label('RUGBY', 202, 14, wordSize, '#914A21', { align: 1, display: true });
+    g.label('RUGBY', 200, 12, wordSize, SUN, { align: 1, display: true });
+    g.pix('SIMULATOR', 294, 59, MINT, 2, 2);
+    g.rect(109, 63, 108, 1, MINT, 0.5);
+    WC_POOLS.forEach((pool, n) => pool.forEach((id, j) => drawFlag(g, id, 9 + 51 * n + 12 * j, 74, 10, 7)));
+    g.rect(g.left, 128, g.vw, 52, NIGHT);
+    g.label('24 NATIONS     /     6 POOLS     /     1 WORLD TITLE', W / 2, 128.6, 6.4, MINT, { align: 1, bold: true });
     if (this.count) {
       if (button(game, g, W / 2 - 138, 136, 134, 30, 'CONTINUE', { primary: true, size: 11 })) { game.go(new CareersScene(game)); return; }
       if (button(game, g, W / 2 + 4, 136, 134, 30, 'NEW CUP', { size: 11 })) { game.go(this.count >= MAX_CAREERS ? new CareersScene(game, true) : new TeamSelectScene(game)); return; }
@@ -271,19 +290,34 @@ export class MyCareerScene implements Scene {
     const c = game.career!, uid = activeTeamId(c) || c.teamId, team = c.teams[uid], comp = activeComp(c), f = userFixture(c);
     if (c.mode === 'cup') {
       const pool = comp.groups.findIndex(group => group.includes(uid));
-      const next = f ? c.teams[f.h === uid ? f.a : f.h].name : '';
-      g.card(8, CONTENT_Y, 198, 118, C.panel);
-      g.rect(9, CONTENT_Y, 196, 2, team.c1);
-      g.label(`${c.year}  /  POOL ${'ABCDEF'[pool]}`, 16, 47, 7, C.gold, { bold: true });
-      g.label(team.name.toUpperCase(), 16, 59, 14, C.ink, { display: true });
-      g.label(`Won ${c.record.w}     Drawn ${c.record.d}     Lost ${c.record.l}`, 16, 82, 8, C.ink);
-      g.label(comp.table[uid]?.p ? `Pool position   ${ordinal(position(c)).toLowerCase()}` : 'Pool play has yet to start', 16, 97, 8, C.dim);
-      const status = comp.done ? `Champions: ${c.teams[comp.champion].name}`
-        : f ? `${f.stage ? stageName(f.stage) : 'Next match'}: ${next}` : 'Eliminated';
-      g.label(status, 16, 116, 9, C.gold, { bold: true });
-      if (button(game, g, 16, 132, 180, 18, comp.done ? 'Final result' : 'Match Centre', { primary: true, size: 9 })) game.go(new MatchCentreScene(game));
+      g.card(8, 38, 198, 134, NIGHT);
+      if (comp.r < 3) {
+        g.label('POOL ' + 'ABCDEF'[pool], 15, 42, 10, SUN, { display: true });
+        ['P', 'W', 'DIFF', 'PTS'].forEach((label, k) => g.label(label, [126,144,171,198][k], 44, 6, C.dim, { align: 2, bold: true }));
+        const teams = comp.r === 0 ? comp.groups[pool].map(id => ({ id, row: comp.table[id] })) : standings(comp, pool);
+        teams.forEach(({ id, row }, n) => {
+          const y = 56 + n * 13, mine = id === uid;
+          if (mine) g.card(11, y - 1, 192, 12, SEA);
+          if (comp.r > 0) g.rect(11, y - 1, 1.5, 12, n < 2 ? MINT : n === 2 ? SUN : SEA);
+          drawFlag(g, id, 16, y + 0.5, 13, 9);
+          g.label(c.teams[id].name, 34, y + 0.5, 7.8, mine ? SUN : C.ink, { bold: true });
+          [row.p, row.w, row.pf - row.pa, row.pts].forEach((value, k) =>
+            g.label(String(value), [126,144,171,198][k], y + 0.5, 7.6, k === 3 ? SUN : C.ink, { align: 2, bold: k === 3 }));
+        });
+        g.label('Top two per pool and four best third-place teams advance', 15, 109, 6.5, C.dim);
+      } else {
+        drawCup(g, 41, 44, 65);
+        const next = comp.done ? c.teams[comp.champion].name : f ? 'Qualified' : 'Eliminated';
+        g.label(cupStage(c).toUpperCase(), 73, 51, 10, MINT, { bold: true });
+        g.label(next, 73, 68, next.length > 12 ? 10 : 13, SUN, { display: true });
+        g.label(`Won ${c.record.w}   Drew ${c.record.d}   Lost ${c.record.l}`, 73, 92, 7.5, C.ink);
+      }
+      g.label(cupNext(c), 107, 120, 8, MINT, { align: 1, bold: true });
+      if (button(game, g, 14, 132, 186, 23, comp.done ? 'Final result' : f ? 'Match Centre' : 'Follow the knockouts', { primary: true, size: 10 })) game.go(new MatchCentreScene(game));
+      cupPath(g, c, 14, 159, 188);
       if (SET_PLAYS_ENABLED && button(game, g, 212, 38, 100, 25, 'Training Ground', { size: 8 })) game.go(new TrainingScene(game, () => new MyCareerScene(game)));
-      if (button(game, g, 212, SET_PLAYS_ENABLED ? 69 : 38, 100, SET_PLAYS_ENABLED ? 25 : 34, 'Standings', { size: 8 })) game.go(new FixturesScene(game, 2));
+      if (button(game, g, 212, SET_PLAYS_ENABLED ? 69 : 38, 100, SET_PLAYS_ENABLED ? 25 : 39, 'Pools & bracket', { size: 8.8, col: SEA })) game.go(new CupMapScene(game));
+      if (!SET_PLAYS_ENABLED) g.rect(214, 38, 96, 2, MINT);
       if (button(game, g, 212, SET_PLAYS_ENABLED ? 100 : 84, 100, SET_PLAYS_ENABLED ? 25 : 34, isMuted() ? 'Sound off' : 'Sound on', { size: 8 })) setMuted(!isMuted());
       if (button(game, g, 212, 131, 100, 25, 'Save and quit', { size: 8 })) { saveGame(game); game.career = null; game.go(new TitleScene(game)); }
       return;
@@ -335,6 +369,7 @@ export class TeamSelectScene implements Scene {
     const game = this.game;
     g.rect(g.left, 0, g.vw, H, C.bg);
     topBar(g, 'Pick your nation', 'World Championship');
+    drawCup(g, 186, 3, 15);
     const ids = WC_POOLS.flat();
     const list = ids.map(id => TEAMS.find(t => t.id === id)!);
     const cols = 3, rows = Math.ceil(list.length / cols);
@@ -343,11 +378,12 @@ export class TeamSelectScene implements Scene {
       // nations are listed pool by pool, down the columns
       const col = Math.floor(i / rows), row = i % rows;
       const x = 8 + col * cw, y = 24 + row * rh, on = this.sel === t.id, r: Rect = [x, y, cw - 4, rh - 2];
-      g.card(x, y, cw - 4, rh - 2, on ? C.panel2 : C.panel); if (on) g.rect(x + 1, y, cw - 6, 1.5, C.gold);
-      kitBadge(g, x + 3, y + 2, t, 7, rh - 6);
-      const size = Math.min(8, rh - 6);
-      g.label(tc(t.name), x + 14, y + (rh - 2 - size) / 2 - 1, size, C.ink, { bold: on });
-      g.label('ABCDEF'[Math.floor(i / 4)], x + cw - 8, y + (rh - 2 - 6.5) / 2 - 1, 6.5, C.dim, { align: 2 });
+      g.card(x, y, cw - 4, rh - 2, on ? NIGHT : C.panel); if (on) g.rect(x + 1, y, cw - 6, 1.5, C.gold);
+      drawFlag(g, t.id, x + 3, y + 2.5, 12, 8);
+      const size = Math.min(7.8, 7.8 * 66 / Math.max(1, g.tw(tc(t.name), 7.8, { bold: true })));
+      g.label(tc(t.name), x + 19, y + (rh - 2 - size) / 2 - 0.5, size, on ? SUN : C.ink, { bold: on });
+      if (i % 4 === 0) g.rect(x + 1, y - 1.5, cw - 6, 1, MINT, 0.8);
+      g.label('ABCDEF'[Math.floor(i / 4)], x + cw - 8, y + 2.6, 6.8, MINT, { align: 2, bold: true });
       if (game.tap && inRect(game.tap, r)) this.sel = t.id;
     });
     g.label('Top two in each pool and four best third-placed teams advance', 8, 151, 6.5, C.dim);
@@ -390,7 +426,7 @@ class SimulationScene implements Scene {
     if (this.saved === undefined) {
       g.label('Simulate this match?', W / 2, 30, 15, C.gold, { align: 1, display: true });
       g.label(`${tc(us.name)} v ${tc(them.name)}`, W / 2, 58, 11, C.ink, { align: 1, bold: true });
-      g.label(f.stage ? stageName(f.stage) : `Round ${comp.r + 1}`, W / 2, 76, 8, C.dim, { align: 1 });
+      g.label(c.mode === 'cup' ? cupStage(c) : f.stage ? stageName(f.stage) : `Round ${comp.r + 1}`, W / 2, 76, 8, MINT, { align: 1 });
       g.label('This counts towards your record and cannot be undone.', W / 2, 94, 8, C.dim, { align: 1 });
       if (button(game, g, 41, 119, 114, 29, 'Simulate', { primary: true, size: 10 })) {
         this.confirmedAt = game.time;
@@ -401,6 +437,9 @@ class SimulationScene implements Scene {
     // Keep a second press on Simulate from immediately closing the result.
     if (game.time - this.confirmedAt < 0.28 && game.tap && inRect(game.tap, [41, 119, 114, 29])) game.tap = null;
     const a = home ? f.hs : f.as, b = home ? f.as : f.hs, next = userFixture(c);
+    if (c.mode === 'cup') {
+      drawCup(g, 58, 23, 28); drawFlag(g, us.id, 78, 31); drawFlag(g, them.id, 227, 31);
+    }
     g.label('Simulated result', W / 2, 24, 9, C.dim, { align: 1, bold: true });
     g.label(a > b ? 'You win!' : a === b ? 'Draw' : 'Defeat', W / 2, 38, 15, a < b ? C.red : C.gold, { align: 1, display: true });
     scoreLine(g, tc(us.name), a, b, tc(them.name), 60);
@@ -408,7 +447,8 @@ class SimulationScene implements Scene {
     const line = comp.done ? `Champions   ${tc(c.teams[comp.champion].name)}`
       : next ? `${next.stage ? stageName(next.stage) : 'Up next'}   v   ${tc(c.teams[next.h === uid ? next.a : next.h].name)}`
       : inWorldCup(c) ? 'Eliminated' : 'Round complete';
-    g.label(line, W / 2, 101, 9, C.gold, { align: 1, bold: true });
+    g.label(c.mode === 'cup' ? cupNext(c) : line, W / 2, 100, 8.5, SUN, { align: 1, bold: true });
+    if (c.mode === 'cup' && this.saved) cupPath(g, c, 57, 114, 208);
     if (!this.saved) {
       g.label('Result not saved on this device', W / 2, 116, 7.5, C.gold, { align: 1, bold: true });
       if (button(game, g, 42, 130, 114, 26, 'Retry save', { primary: true, size: 10 })) this.saved = settleFixture(game, c, f);
@@ -439,11 +479,22 @@ export class MatchCentreScene implements Scene {
     const c = game.career!, uid = activeTeamId(c) || c.teamId, team = c.teams[uid], comp = activeComp(c), f = userFixture(c);
     const gi = comp.groups.findIndex(gr => gr.includes(uid));
     const pos = gi >= 0 && comp.table[uid]?.p ? standings(comp, gi).findIndex(s => s.id === uid) + 1 : 0;
+    if (c.mode === 'cup' && comp.done) {
+      cupFinal(g, c, this.t);
+      if (button(game, g, 8, 136, 194, 36, 'Save and quit', { primary: true, size: 13 })) { saveGame(game); game.career = null; game.go(new TitleScene(game)); }
+      if (button(game, g, 208, 136, 104, 36, 'Final bracket', { size: 9 })) game.go(new CupMapScene(game));
+      return;
+    }
     const round = f ? (f.stage ? stageName(f.stage) : `Round ${comp.r + 1} of ${leagueRounds(comp)}`) : comp.done ? 'Complete' : 'No game this week';
     g.card(8, CONTENT_Y, 304, 92, C.panel);
     // a strip of pitch across the card, with the halfway line down the middle
     g.rect(9, CONTENT_Y + 16, 302, 54, PITCH.a, 0.5); g.rect(W / 2, CONTENT_Y + 16, 1, 54, C.ink, 0.5);
-    g.label(`${tc(comp.name)}  ·  ${round}`, W / 2, CONTENT_Y + 4, 8, C.gold, { align: 1, bold: true });
+    if (c.mode === 'cup') {
+      g.rect(9, CONTENT_Y, 302, 16, NIGHT);
+      drawCup(g, 95, CONTENT_Y + 1, 14);
+      g.label(cupStage(c).toUpperCase(), W / 2, CONTENT_Y + 2.5, 9, SUN, { align: 1, bold: true });
+      if (button(game, g, 244, CONTENT_Y + 1, 65, 13, 'View draw', { size: 7, col: SEA })) { game.go(new CupMapScene(game)); return; }
+    } else g.label(`${tc(comp.name)}  ·  ${round}`, W / 2, CONTENT_Y + 4, 8, C.gold, { align: 1, bold: true });
     if (isWcYear(c) && c.stage === 'season') g.label('World Championship year', 304, CONTENT_Y + 4, 6.5, C.red, { align: 2 });
     const record = `Won ${c.record.w}  Drew ${c.record.d}  Lost ${c.record.l}${pos ? `   ${ordinal(pos).toLowerCase()}${comp.groups.length > 1 ? ' in pool ' + 'ABCDEF'[gi] : ''}` : ''}`;
     if (f) {
@@ -453,8 +504,14 @@ export class MatchCentreScene implements Scene {
       this.side(g, 242, opp, kits.them, kits.changed ? 'Change kit' : home ? 'Visitors' : 'At home', -1);
       // home or away jersey: tap to change, and the player beside it changes with it
       if (button(game, g, 82, CONTENT_Y + 18, 50, 10, c.away ? 'Kit: away' : 'Kit: home', { col: C.dark, size: 6 })) { c.away = !c.away; saveGame(game); }
-      g.card(W / 2 - 11, CONTENT_Y + 33, 22, 18, C.dark); g.label('v', W / 2, CONTENT_Y + 34, 13, C.gold, { align: 1, display: true });
-      g.label(record, W / 2, CONTENT_Y + 82, 7, C.ink, { align: 1 });
+      if (c.mode === 'cup') {
+        g.card(142, CONTENT_Y + 17, 36, 52, NIGHT);
+        drawCup(g, W / 2, CONTENT_Y + 21, 42);
+        drawFlag(g, team.id, 63, CONTENT_Y + 35, 21, 14);
+        drawFlag(g, opp.id, 236, CONTENT_Y + 35, 21, 14);
+      } else g.label('v', W / 2, CONTENT_Y + 34, 13, C.gold, { align: 1, display: true });
+      if (c.mode === 'cup') cupPath(g, c, 14, CONTENT_Y + 82, 294);
+      else g.label(record, W / 2, CONTENT_Y + 82, 7, C.ink, { align: 1 });
       const pulse = 0.5 + 0.5 * Math.sin(this.t * 4);
       g.card(6, 134, 204, 40, C.gold, 0.25 + 0.2 * pulse);
       if (button(game, g, 8, 136, 200, 36, 'KICK OFF', { primary: true, size: 16 })) {
@@ -472,9 +529,7 @@ export class MatchCentreScene implements Scene {
       if (champ) g.label('Champions!', W / 2, CONTENT_Y + 24, 22, C.gold, { align: 1, display: true });
       g.label(msg, W / 2, CONTENT_Y + (champ ? 54 : 36), 9, C.ink, { align: 1 });
       g.label(record, W / 2, CONTENT_Y + 78, 7, C.dim, { align: 1 });
-      if (c.mode === 'cup' && comp.done) {
-        if (button(game, g, 8, 136, 304, 36, 'Save and quit', { primary: true, size: 13 })) { saveGame(game); game.career = null; game.go(new TitleScene(game)); return; }
-      } else if (button(game, g, 8, 136, 304, 36, 'Continue', { primary: true, size: 13 })) { proceed(c); saveGame(game); game.go(c.stage === 'season' || c.stage === 'worldcup' ? new MatchCentreScene(game) : route(game)); return; }
+      if (button(game, g, 8, 136, 304, 36, 'Continue', { primary: true, size: 13 })) { proceed(c); saveGame(game); game.go(c.stage === 'season' || c.stage === 'worldcup' ? new MatchCentreScene(game) : route(game)); return; }
     }
   }
 }
@@ -551,7 +606,10 @@ export class FixturesScene implements Scene {
     const c = game.career!, comp = activeComp(c), uid = activeTeamId(c) || c.teamId;
     // one page, three views
     ['Fixtures', 'Results', 'Standings'].forEach((name, i) => {
-      if (button(game, g, 8 + i * 68, CONTENT_Y, 65, 13, name, { col: this.view === i ? C.gold : C.panel, primary: this.view === i, size: 7.5 })) this.view = i;
+      if (button(game, g, 8 + i * 68, CONTENT_Y, 65, 13, i === 2 && c.mode === 'cup' ? 'Cup draw' : name, { col: this.view === i ? C.gold : C.panel, primary: this.view === i, size: 7.5 })) {
+        if (i === 2 && c.mode === 'cup') game.go(new CupMapScene(game));
+        else this.view = i;
+      }
     });
     g.label(tc(comp.name), 312, CONTENT_Y + 3, 7.5, C.dim, { align: 2 });
     const y0 = CONTENT_Y + 17;

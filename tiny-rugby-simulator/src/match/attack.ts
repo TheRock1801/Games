@@ -22,7 +22,9 @@ export interface Def extends Tackler {
   deep: number;             // how far behind the line a deep man stands
   anim: number; fooled: number; bound: boolean; bx: number; by: number;
   gas: number;              // what he has left for sprinting, 1 full to 0 empty
-  wing?: boolean;           // on the end of their line: the quick men who come across to cover a break
+  wing?: boolean;
+  wingSide?: -1 | 1;        // assigned touchline, retained even after a tackle in midfield
+  coverV?: number;          // speed carried into the next stride of a cover run
   resetV?: number;          // momentum while giving ground, carried through a quick recycle
   off: boolean;             // on the wrong side of the last ruck: must get back before he can play the ball
   v: number; react: number; // chasing a kick: his speed as he gets going, and the moment it takes him to turn
@@ -173,12 +175,14 @@ export class AttackPlay {
   private catcher = -1;                 // their man going for a kicked ball; the others hold off him
   catches = 0;
   private spots = new Map<number, { x: number; y: number }>();   // where a called set play wants each man to start
+  private readonly attackWings: number[]; // top and bottom shirt, independent of who rejoins the line first
   playName = '';
 
   constructor(runners: Runner[], tacklers: Tackler[], public cfg: StartCfg, private rng: Rng) {
     this.fat = clamp(cfg.fatigue ?? 0, 0, 1); this.ease = clamp(cfg.ease ?? 0, 0, 1);
     const idx = (pos: string) => Math.max(0, runners.findIndex(r => r.pos === pos));
     this.att = runners.map(r => ({ ...r, x: 0, y: 0, down: 0, anim: 0, v: 0, pose: 'run' as Pose, poseT: 0, job: 0 as const, out: 0, bx: 0, by: 0, gas: 1 }));
+    this.attackWings = this.att.map((_, i) => i).filter(i => this.att[i].pos === 'WG');
     const ci = cfg.kind === 'open' ? idx('FB') : idx('HB');
     this.carrier = ci;
     const c = this.att[ci];
@@ -242,6 +246,14 @@ export class AttackPlay {
       if (!m) return;
       d.bound = true; d.bx = d.x = m.bx + (setPiece === 'scrum' ? 1.7 : 1.8); d.by = d.y = m.by;
     });
+    // The team sheet runs from the upper touchline to the lower one. Once assigned,
+    // a wing keeps that side even if the two wide men cross during a break.
+    const line = this.def.filter(d => !d.sweeper && !d.bound && d.stun < 1e8);
+    const wings = this.def.filter(d => d.pos === 'WG');
+    const left = line.includes(wings[0]) ? wings[0] : line[0];
+    const right = line.includes(wings[1]) ? wings[1] : line[line.length - 1];
+    if (left) { left.wing = true; left.wingSide = -1; }
+    if (right && right !== left) { right.wing = true; right.wingSide = 1; }
     const spots = setPiece ? this.restSpots(this.ruck!, this.rest!.line, 0) : this.restSpots({ x: c.x, y: c.y }, GAP[cfg.kind], cfg.kind === 'ruck' ? GUARD + 1.4 : 0);
     this.def.forEach((d, i) => {
       const s = spots.get(i);
@@ -261,14 +273,15 @@ export class AttackPlay {
       rest.forEach((i, n2) => { this.att[i].x = kx - 0.8; this.att[i].y = 3 + n2 * (FW - 6) / Math.max(1, rest.length - 1); });
       this.ord = [...rest, k].sort((p, q) => this.att[p].y - this.att[q].y);
       const back = this.def.filter(d => d.stun < 1e8);
-      back.forEach((d, n2) => { d.x = d.sweeper ? Math.min(FL - 4, kx + (d.deep >= 12 ? 40 : 30)) : Math.min(FL - 2, kx + 12 + (n2 % 2) * 7); d.y = d.sweeper ? (d.deep >= 12 ? MID : clamp(MID + (ky < MID ? 9 : -9), 4, FW - 4)) : 4 + n2 * (FW - 8) / Math.max(1, back.length - 1); });
+      const across = Math.max(1, back.filter(q => !q.sweeper).length - 1);
+      back.forEach((d, n2) => {
+        d.x = d.sweeper ? Math.min(FL - 4, kx + (d.deep >= 12 ? 40 : 30)) : Math.min(FL - 2, kx + 12 + (n2 % 2) * 7);
+        d.y = d.sweeper ? (d.deep >= 12 ? MID : clamp(MID + (ky < MID ? 9 : -9), 4, FW - 4))
+          : d.wingSide ? this.wingLane(d.wingSide, ky) : 4 + n2 * (FW - 8) / across;
+      });
       this.ball.x = kx; this.ball.y = ky; this.startX = kx;
     }
     if (cfg.quick) for (let q = 0; q < 2; q++) { const d = this.def[rng.int(0, Math.min(5, n - 1))]; if (d.stun < 1e8) { d.stun = 1; d.x += 2; } }
-    {
-      const line = this.def.filter(d => !d.sweeper && d.stun < 1e8).sort((p, q) => p.y - q.y);
-      for (const d of [line[0], line[line.length - 1]]) if (d) d.wing = true;
-    }
     { const h = this.att[this.carrier]; this.ball.x = h.x; this.ball.y = h.y; }
   }
 
@@ -331,6 +344,17 @@ export class AttackPlay {
 
   private slot(i: number) { return this.ord.indexOf(i); }
 
+  // Keep the far wing available for a cut-out, even after the pack has bound
+  // and there are fewer men across the field. If the ball is right on touch,
+  // offer an inside shoulder. The target moves, the runner still has to get there.
+  private attackLane(i: number, ballY: number, normal: number) {
+    const upper = i === this.attackWings[0];
+    if (!upper && i !== this.attackWings[1]) return normal;
+    const across = upper ? ballY : FW - ballY;
+    const depth = clamp(Math.max(3.2 + across * 0.04, 8 - across), 3.6, 5.4);
+    return upper ? depth : FW - depth;
+  }
+
   // Where a supporting player wants to be: in his channel, a step deeper for every channel away from the ball.
   private slotTarget(i: number, c: { x: number; y: number }) {
     const k = this.slot(this.carrier), s = this.slot(i), away = s - k, n = Math.abs(away);
@@ -341,7 +365,8 @@ export class AttackPlay {
     // One deep line (about 5 m back, only a little stagger), with the fullback a few metres behind it: out the back, as the
     // extra man (Rocky, 2026-12-01). Their line marks the front men, so he can come in unmarked.
     const back = this.outBack(i) ? 4.5 : 0;
-    return { x: Math.max(-IG + 0.5, c.x - (2.2 + T.attackDepth * (1 + 0.15 * Math.min(n, 2))) * quick - back), y: clamp(c.y + away * gap, 1.2, FW - 1.2) };
+    const y = this.attackLane(i, c.y, clamp(c.y + away * gap, 1.2, FW - 1.2));
+    return { x: Math.max(-IG + 0.5, c.x - (2.2 + T.attackDepth * (1 + 0.15 * Math.min(n, 2))) * quick - back), y };
   }
 
   // Where line defender n of k belongs across the field: an even spread, pulled 15% towards the ball.
@@ -353,21 +378,33 @@ export class AttackPlay {
   // The fullback runs out the back of the line unless he has the ball.
   private outBack(i: number) { return i !== this.carrier && this.att[i].pos === 'FB'; }
 
+  // Only the inside defenders swap their marks when they cross. Leave the wings
+  // a few metres in from touch so they can close either shoulder of a wide runner.
+  private lineOrder(a: Def, b: Def) {
+    return (a.wingSide ?? 0) - (b.wingSide ?? 0) || a.y - b.y;
+  }
+  private wingLane(side: -1 | 1, ballY: number) {
+    return (side < 0 ? 4 : FW - 4) + clamp((ballY - MID) * 0.06, -1.5, 1.5);
+  }
+  private outside(d: Def, y: number) {
+    return d.wingSide === -1 ? y < 14 : d.wingSide === 1 && y > FW - 14;
+  }
+
   // Where each defender stands when the defence is set: `line` metres past the ball, spread across the
   // field, with two guards closer in if `guard` is given.
   private restSpots(at: { x: number; y: number }, line: number, guard: number) {
     const out = new Map<number, { x: number; y: number }>();
-    const liners = this.def.map((d, i) => ({ d, i })).filter(o => !o.d.sweeper && !o.d.bound && o.d.stun < 1e8).sort((p, q) => (p.d.y - q.d.y) || (p.i - q.i));
+    const liners = this.def.map((d, i) => ({ d, i })).filter(o => !o.d.sweeper && !o.d.bound && o.d.stun < 1e8).sort((p, q) => this.lineOrder(p.d, q.d) || p.i - q.i);
     const lx = Math.min(at.x + line, Math.max(FL - 0.5, at.x + 2));
     // Spread from touchline to touchline, leaning only a little towards the ruck, so the wide channels are
     // covered after a tackle and there is no easy run off the ruck to the wing (Rocky, 2026-12-01: they used to
     // bunch in the middle).
     liners.forEach((o, n) => {
       const edge = n === 0 || n === liners.length - 1;
-      out.set(o.i, { x: Math.min(lx + (edge ? WING_DEPTH : 0), FL + 3), y: this.laneY(n, liners.length, at.y) });
+      out.set(o.i, { x: Math.min(lx + (edge ? WING_DEPTH : 0), FL + 3), y: o.d.wingSide ? this.wingLane(o.d.wingSide, at.y) : this.laneY(n, liners.length, at.y) });
     });
     if (guard > 0) {
-      const g = liners.map(o => ({ i: o.i, y: out.get(o.i)!.y })).sort((p, q) => Math.abs(p.y - at.y) - Math.abs(q.y - at.y)).slice(0, 2).sort((p, q) => p.y - q.y);
+      const g = liners.filter(o => !o.d.wing).map(o => ({ i: o.i, y: out.get(o.i)!.y })).sort((p, q) => Math.abs(p.y - at.y) - Math.abs(q.y - at.y)).slice(0, 2).sort((p, q) => p.y - q.y);
       g.forEach((o, q) => out.set(o.i, { x: Math.min(at.x + guard, FL - 0.3), y: clamp(at.y + (q ? 2 : -2), 1, FW - 1) }));
     }
     const minX = this.ruck ? this.offsideLine() : this.cfg.kind === 'tap' ? Math.min(FL, at.x + 10) : -IG;
@@ -862,6 +899,8 @@ export class AttackPlay {
       const back = d.sweeper || d.st === 'cover';
       // (a kick-off or a kick for touch: they are facing it, but take a moment to read where it is going)
       d.react = this.koLive || this.penLive ? this.rng.range(0.3, 0.7) + 0.25 * this.ease : back ? 0 : (this.rng.range(0.12, 0.26) * T.turnTime + 0.1 * this.ease);
+      // A winger watching his own channel reads the kick while the forwards turn.
+      if (this.outside(d, L.y) && !this.koLive && !this.penLive) d.react *= 0.55;
       d.v = back ? this.dspd(d) * 0.7 : 0;
       d.dx = d.react > 0 && !this.koLive && !this.penLive ? this.lineV : 0;
       if (this.koLive || this.penLive) d.v = 0; // how fast he was coming forward, which he sheds as he turns
@@ -1061,7 +1100,12 @@ export class AttackPlay {
       }
       // the halfback shadows the ball, a few metres behind it, so he is already there when the tackle comes
       const t = m.pos === 'HB' ? { x: Math.max(-IG + 0.5, focus.x - 4.5), y: clamp(focus.y + (m.y >= focus.y ? 1.8 : -1.8), 1.2, FW - 1.2) } : this.slotTarget(i, focus);
-      if (m.pos !== 'HB') t.y = this.gapY(m, t.y, focus.x);
+      if (m.pos !== 'HB') {
+        // Read a gap within the wide channel. Receiving, chasing and called
+        // running lines above are free to take a winger anywhere on the pitch.
+        const gap = this.gapY(m, t.y, focus.x);
+        t.y = m.pos === 'WG' ? clamp(gap, t.y - 0.6, t.y + 0.6) : gap;
+      }
       // He runs at full pace until he is nearly level with the ball, then holds just behind it. So the
       // line arrives flat and fast instead of waiting in its starting stagger.
       const lead = b.mode === 'held' ? c.v : top * 0.9;
@@ -1259,10 +1303,15 @@ export class AttackPlay {
     const b = this.ball, hold = b.mode === 'held';
     const c = this.att[this.carrier];
     const tgt = hold ? c : this.ballAim();
-    const kickers = new Set(this.def.map((d, i) => ({ i, q: this.up(d) && !d.sweeper ? Math.hypot(d.x - tgt.x, d.y - tgt.y) : 1e9 })).sort((p, q) => p.q - q.q).slice(0, 2).map(o => o.i));
     const live = (d: Def) => this.up(d) && d.st !== 'dive';
     const kicking = b.mode === 'kick' || b.mode === 'bounce' || (b.mode === 'loose' && this.kicked);
+    // Compare arrival times. The far wing holds his channel for the return pass.
+    const kickers = new Set<number>();
     if (kicking) {
+      this.def.map((d, i) => ({ d, i, dist: Math.hypot(d.x - tgt.x, d.y - tgt.y) }))
+        .filter(o => live(o.d) && !o.d.sweeper && (!o.d.wing || this.outside(o.d, tgt.y) || o.dist < 5))
+        .map(o => ({ i: o.i, eta: o.dist / Math.max(2, this.dspd(o.d)) + Math.max(0, o.d.react) }))
+        .sort((a, b) => a.eta - b.eta).slice(0, 2).forEach(o => kickers.add(o.i));
       // the best-placed man is the catcher, and he stays the catcher unless somebody is clearly nearer
       let best = -1, bq = 1e9;
       this.def.forEach((d, i) => { if (!this.up(d) || !(d.sweeper || kickers.has(i))) return; const q = Math.hypot(d.x - tgt.x, d.y - tgt.y) / Math.max(2, this.dspd(d)); if (q < bq) { bq = q; best = i; } });
@@ -1278,11 +1327,18 @@ export class AttackPlay {
     // the line is broken once the ball is past most of the men who were in it
     const inLine = this.def.filter(d => this.up(d) && !d.sweeper), broken = hold && inLine.length > 0 && inLine.filter(d => d.x < tgt.x - 0.6).length >= inLine.length * 0.5;
     const through = front[0] ? front[0].q > 1e8 : true; // nobody left in front but the sweeper
+    // One wing may close a genuine break when the middle has been beaten.
+    // Otherwise the deep men own midfield and both wings keep the outside pass covered.
+    const emergency = broken && (tgt.x > FL - 15 || !this.def.some(d => live(d) && d.sweeper && d.x >= tgt.x));
+    const rescuer = emergency ? this.def.filter(d => d.wing && live(d))
+      .sort((a, b) => Math.abs(a.y - tgt.y) - Math.abs(b.y - tgt.y))[0] : undefined;
+    const threatY = clamp(tgt.y + (hold ? this.vy * 0.55 : 0), 0, FW);
+    const cover = (d: Def) => d === rescuer || this.outside(d, threatY) || this.outside(d, tgt.y);
     // The line comes up together, then holds a few metres off the ball.
     this.lineV = Math.min(1.8 * T.defSpeed, this.lineV + 2.5 * dt);
     const lineX = tgt.x + 3.2;
     // Line defenders mark the attackers in order across the field, so the line slides with the ball.
-    const liners = this.def.map((d, i) => ({ d, i })).filter(o => !o.d.sweeper && o.d.stun < 1e8).sort((p, q) => p.d.y - q.d.y);
+    const liners = this.def.map((d, i) => ({ d, i })).filter(o => !o.d.sweeper && o.d.stun < 1e8).sort((p, q) => this.lineOrder(p.d, q.d));
     const marks = this.ord.filter(i => !this.outBack(i)).map(i => this.att[i]);
     const markY = new Map<number, number>();
     const markMan = new Map<number, Man>();
@@ -1291,18 +1347,28 @@ export class AttackPlay {
     const bite = this.playName !== '' && this.time - this.goT < 5;
     liners.forEach((o, n) => {
       const m = marks[Math.round(n * (marks.length - 1) / Math.max(1, liners.length - 1))];
+      if (o.d.wingSide) {
+        const side = o.d.wingSide, home = this.wingLane(side, tgt.y);
+        const opposite = this.att.find(r => r.pos === 'WG' && this.free(r) && this.outside(o.d, r.y));
+        // Stay just inside the opposite runner, even when a decoy crosses in front.
+        markY.set(o.i, opposite ? clamp(opposite.y - side * 0.7, home - 2, home + 2) : home);
+        return;
+      }
       // he follows his man across, but not more than 7 m out of his own lane: the line keeps its width
       const lane = this.laneY(n, liners.length, tgt.y);
       markY.set(o.i, clamp(m ? m.y : o.d.y, lane - 7, lane + 7));
       if (m) markMan.set(o.i, m);
     });
 
-    const hunters = new Set(this.def.map((d, i) => ({ i, q: live(d) && d.x < tgt.x - 0.6 ? Math.hypot(d.x - tgt.x, d.y - tgt.y) : 1e9 })).sort((p, q) => p.q - q.q).slice(0, 2).filter(o => o.q < 1e8).map(o => o.i));
+    const hunters = new Set(this.def.map((d, i) => ({ i, q: live(d) && (!d.wing || cover(d)) && d.x < tgt.x - 0.6 ? Math.hypot(d.x - tgt.x, d.y - tgt.y) : 1e9 })).sort((p, q) => p.q - q.q).slice(0, 2).filter(o => o.q < 1e8).map(o => o.i));
     for (let i = 0; i < this.def.length; i++) {
       const d = this.def[i];
       if (d.stun > 0) { d.stun -= dt; continue; }
       if (d.st === 'miss') { d.t -= dt; if (d.t <= 0) { d.st = 'cover'; d.fooled = 0; } continue; }
-      this.burn(d, d.st === 'cover', dt);
+      // The first strides use the player's own acceleration. A prolonged outside
+      // sprint then takes the same toll as a run back after a line break.
+      const sprint = d.wing && ((d.coverV ?? 0) > 0 || kicking && d.v > 0 && this.outside(d, tgt.y));
+      this.burn(d, d.st === 'cover' || !!sprint, dt);
       if (d.off) { this.retreat(d, this.offsideLine(), dt); continue; }
       const top = this.dspd(d);
       const dist = Math.hypot(tgt.x - d.x, tgt.y - d.y);
@@ -1316,22 +1382,30 @@ export class AttackPlay {
         continue;
       }
       let tx: number, ty: number, sp = top;
+      const wideThreat = d.wing && !kicking && cover(d) && (broken || d.x < tgt.x + 13);
+      if (d.wing) {
+        // Accelerate off the line using this player's own pace, fatigue and gas.
+        // Start again from line speed once he has settled.
+        if (wideThreat || (!kicking && d.x < tgt.x - 0.6)) {
+          d.coverV = Math.min(top, Math.max(this.lineV, d.coverV ?? 0) + this.acc(d) * dt);
+          sp = d.coverV;
+        } else d.coverV = 0;
+      }
       if (d.x < tgt.x - 0.6 && !kicking) {
         // Beaten. (Not under a kick: then the kick rules below decide who goes for it.) The two nearest chase the runner, at their own pace, to where he is going. The others do
         // not all follow him: each gets back goal-side of the man he was marking, so the far side of the
         // pitch stays covered and a pass or a cross-kick is not a free run.
         d.st = 'cover';
-        if (hunters.has(i) || (d.wing && broken)) { tx = tgt.x + 0.5 + Math.abs(tgt.y - d.y) * 0.8; ty = tgt.y; }
+        if (wideThreat || hunters.has(i)) { tx = tgt.x + 0.5 + Math.abs(tgt.y - d.y) * 0.8; ty = wideThreat ? threatY : tgt.y; }
         else { ty = markY.get(i) ?? d.y; tx = tgt.x + 4 + Math.abs(ty - tgt.y) * 0.35; }
         if (hold && dist < 1.4) { this.commit(d, c.x + this.vx * 0.1, c.y + this.vy * 0.1); continue; }
-      } else if (d.wing && broken && !kicking) {
-        // a break: the winger leaves his man and runs to cut the runner off, well ahead of where he is now
+      } else if (wideThreat) {
+        // Cut off the outside runner on the pass or as he bends away from the inside defender.
         // He runs to cut the runner off, but never away from him: he does not go further back than he
         // already is, and once he is close he goes straight at him.
-        d.st = 'cover';
+        d.st = 'press';
         if (dist < 6) { tx = tgt.x + this.vx * 0.15; ty = tgt.y + (hold ? this.vy * 0.2 : 0); }
         else { tx = Math.min(d.x, tgt.x + 3 + Math.abs(tgt.y - d.y) * 0.7); ty = tgt.y + (hold ? this.vy * 0.4 : 0); }
-        if (hold && dist < this.commitAt(d)) { const t = dist / (DIVE_V + Math.max(0, this.vx)); this.commit(d, c.x + this.vx * t, c.y + this.vy * t); continue; }
       } else if (d.sweeper && !kicking) {
         if (broken || through || dist < 4.5) { d.st = 'press'; const look = clamp(dist / 9, 0.15, 0.6); tx = tgt.x + this.vx * look * 0.5; ty = tgt.y + (hold ? this.vy * look : 0); sp = top; }
         else { d.st = 'line'; const want = Math.min(FL - 1, tgt.x + d.deep); tx = d.x > want ? Math.max(want, d.x - top * dt) : Math.min(want, d.x + top * 0.9 * dt); /* back to his depth if he is too close; never behind his own line */ ty = d.deep >= 12 ? tgt.y * 0.4 + MID * 0.6 : tgt.y * 0.75 + 5; sp = top * 0.7; }
@@ -1341,10 +1415,10 @@ export class AttackPlay {
         if (d.react > 0) { d.react -= dt; d.dx = Math.max(0, d.dx - 8 * dt); d.x -= d.dx * dt; d.anim += dt * 6; continue; } // easing up, turning
         d.st = 'press';
         // a line man has turned round and gets going more slowly than a man already facing the way he runs
-        d.v = Math.min(top, d.v + this.acc(d) * (d.sweeper || this.koLive || this.penLive ? 1 : T.turnAccel) * dt);
+        d.v = Math.min(top, d.v + this.acc(d) * (d.sweeper || this.outside(d, tgt.y) || this.koLive || this.penLive ? 1 : T.turnAccel) * dt);
         const goes = d.sweeper || kickers.has(i);
         if (i === this.catcher || (goes && b.mode === 'loose')) { this.moveTo(d, tgt.x, tgt.y, d.v, dt); continue; }
-        let to = goes ? { x: tgt.x + 3.5, y: clamp(tgt.y + (d.y >= tgt.y ? 4.5 : -4.5), 1, FW - 1) } : { x: Math.max(d.x, tgt.x - 4), y: d.y }; // in support, not under it
+        let to = goes ? { x: tgt.x + 3.5, y: clamp(tgt.y + (d.y >= tgt.y ? 4.5 : -4.5), 1, FW - 1) } : { x: Math.max(d.x, tgt.x - 4), y: d.wingSide ? this.wingLane(d.wingSide, tgt.y) : d.y }; // in support, not under it
         // nobody but the catcher goes near where it is coming down: they step round it
         const ox = d.x - tgt.x, oy = d.y - tgt.y, ol = Math.hypot(ox, oy);
         if (b.mode === 'kick' && ol < 3) to = { x: tgt.x + (ol > 0.01 ? ox / ol : 1) * 3.4, y: clamp(tgt.y + (ol > 0.01 ? oy / ol : 0) * 3.4, 1, FW - 1) };
@@ -1471,12 +1545,13 @@ export class AttackPlay {
       if (ins < 0) ins = this.ord.length;
       this.ord.splice(ins, 0, nine.i);
     }
-    this.def.filter(d => this.up(d) && !d.sweeper && d.x >= r.x && dist(d) < 10).sort((p, q) => dist(p) - dist(q)).slice(0, 2).forEach(d => { d.bound = true; d.st = 'line'; });
+    this.def.filter(d => this.up(d) && !d.sweeper && d.x >= r.x && dist(d) < 10 &&
+      (!d.wing || (this.outside(d, r.y) && dist(d) < 3))).sort((p, q) => dist(p) - dist(q)).slice(0, 2).forEach(d => { d.bound = true; d.st = 'line'; });
     this.bindSpots();
     this.lines.clear(); this.heading.clear(); this.spots.clear(); this.dummies.clear(); this.primary = -1; this.playName = '';
     this.setKind = null; this.rest = null; this.thrower = -1; this.jumpers = []; this.rolling = false; this.chasers = [];
     const line = this.offsideLine();
-    for (const d of this.def) { d.off = this.needsRetreat(d, line); d.resetV = 0; }
+    for (const d of this.def) { d.off = this.needsRetreat(d, line); d.resetV = 0; d.coverV = 0; }
     this.lineV = 0; this.vx = 0; this.vy = 0; this.lat = 0;
   }
 
